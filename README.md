@@ -21,7 +21,6 @@ plate-platform/
 │   ├── assure-mfe/         → plate-platform/assure-mfe
 │   ├── flows-mfe/          → plate-platform/flows-mfe
 │   ├── plateai-mfe/        → plate-platform/plateai-mfe
-│   ├── agents-mfe/         → plate-platform/agents-mfe
 │   └── chat-mfe/           → plate-platform/chat-mfe
 ├── apis/                   → plate-platform/plate-apis      (backend services umbrella)
 │   ├── assure/             → plate-platform/assure-api

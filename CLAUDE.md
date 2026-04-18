@@ -25,7 +25,6 @@ plate-platform/                         → plate-platform/plate-platform (umbre
 │   ├── assure-mfe/                     → plate-platform/assure-mfe
 │   ├── flows-mfe/                      → plate-platform/flows-mfe
 │   ├── plateai-mfe/                    → plate-platform/plateai-mfe
-│   ├── agents-mfe/                     → plate-platform/agents-mfe
 │   └── chat-mfe/                       → plate-platform/chat-mfe (standalone AI chat UI)
 ├── apis/                               → plate-platform/plate-apis (backend umbrella)
 │   ├── assure/                         → plate-platform/assure-api (port 8085)
@@ -126,7 +125,6 @@ git submodule update --init --recursive
 | Flows MFE      | 3004  | http://localhost:3004        |
 | PlateAI MFE    | 3005  | http://localhost:3005        |
 | Chat MFE       | 3006  | http://localhost:3006        |
-| Agents MFE     | 3007  | http://localhost:3007        |
 | AI Chat API    | 3010  | http://localhost:3010        |
 
 ### APIs (local dev)
@@ -302,14 +300,13 @@ assureMfe:    http://localhost:3003/remoteEntry.js
 flowsMfe:     http://localhost:3004/remoteEntry.js
 plateaiMfe:   http://localhost:3005/remoteEntry.js
 chatMfe:      http://localhost:3006/remoteEntry.js
-agentsMfe:    http://localhost:3007/remoteEntry.js
 ```
 
 Shared dependencies across all MFEs: `vue`, `vue-router`, `pinia`.
 
 In production (Docker/K8s) all MFEs are served by a single Nginx container:
 - Shell at `/`
-- MFEs at `/mfe/{origin,workloads,assure,flows,plateai,chat,agents}/`
+- MFEs at `/mfe/{origin,workloads,assure,flows,plateai,chat}/`
 - Health check at `/health`
 
 ---
