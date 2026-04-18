@@ -113,20 +113,20 @@ git submodule update --init --recursive --remote
 
 ### 1. Frontend
 
-```bash
-cd plate-mfe
+Use the top-level Makefile (from the repo root):
 
-# Install all MFE dependencies
-bash scripts/install-all.sh
+```bash
+# Install all dependencies (MFEs + Python MCP servers)
+make install
 
 # Start all MFEs concurrently (logs to logs/*.log)
-bash scripts/dev-all.sh
+make dev-mfes
 
 # Or run a single MFE
-cd shell && npm run dev
+cd plate-mfe/shell && npm run dev
 
-# Stop all
-bash scripts/stop-all.sh
+# Stop everything
+make stop
 ```
 
 ### 2. Backend APIs
@@ -195,29 +195,20 @@ Repeat for `plate-origin-mcp` (port 8093) and `plate-assure-mcp` (port 8094).
 ## Full local stack — quick start
 
 ```bash
-# 1. Clone everything
+# 1. Clone with all submodules
 git clone --recurse-submodules git@github.com:plate-platform/plate-platform.git
 cd plate-platform
 
-# 2. Start backend APIs (in separate terminals)
-cd apis/origin     && go build -o origin     && ./origin     serve -p 8081 &
-cd apis/workloads  && go build -o workloads  && ./workloads  serve -p 8088 &
-cd apis/assure     && go build -o assure     && ./assure     serve -p 8085 &
-cd apis/flows      && go build -o flows      && ./flows      serve -p 8086 &
+# 2. Install all dependencies (MFEs + Python MCP servers)
+make install
 
-# 3. Start MCP servers (in SSE mode)
-cd mcp-servers/plate-workloads-mcp && MCP_TRANSPORT=sse MCP_PORT=8092 python -m plate_workloads_mcp.server &
-cd mcp-servers/plate-origin-mcp    && MCP_TRANSPORT=sse MCP_PORT=8093 python -m plate_origin_mcp.server    &
-cd mcp-servers/plate-assure-mcp    && MCP_TRANSPORT=sse MCP_PORT=8094 python -m plate_assure_mcp.server    &
-
-# 4. Start AI Chat API
-cd apis/ai-chat-api && npx tsx src/index.ts &
-
-# 5. Start MFEs
-cd plate-mfe && bash scripts/dev-all.sh
+# 3. Start everything (APIs + MCP servers + AI Chat API + MFEs)
+make dev
 
 # Open http://localhost:3000
 ```
+
+See `make help` for individual targets (`dev-apis`, `dev-mcp`, `dev-mfes`, `stop`, `logs`, `status`, etc.).
 
 ---
 
