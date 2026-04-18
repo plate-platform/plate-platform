@@ -13,26 +13,43 @@ Plate Platform is a cloud-native platform engineering solution with:
 
 ## Repository Layout
 
+This is an **umbrella monorepo** — each top-level component lives in its own GitHub repo
+under the `plate-platform` org, included here as a git submodule.
+
 ```
-plate-platform/
-├── plate-mfe/              # Vue 3 micro-frontends (shell + 5 remotes)
-│   └── ai-chat-api/        # Hono + Vercel AI SDK streaming chat backend (port 3010)
-├── apis/                   # Go backend microservices (git submodules)
-│   ├── assure/             # AI-powered test automation service (port 8085)
-│   ├── flows/              # CI/CD pipeline/workflow service (port 8086)
-│   ├── origin/             # Infrastructure/GitOps service (port 8081)
-│   ├── workloads/          # Workload management service (port 8088)
-│   └── plate-auth/         # Auth integration service
-├── mcp-servers/            # Python MCP servers for LLM tool use
-│   ├── plate-assure-mcp/
-│   ├── plate-origin-mcp/
-│   └── plate-workloads-mcp/
-├── agents/                 # AI agent framework components
-├── authentik-bootstrap/    # Bootstrap scripts for Authentik identity provider
-├── bootstrap-plate/        # Helm charts and K8s manifests for platform bootstrap
-│   ├── gitea/              # Gitea Helm values for local cluster install
-│   └── chartmuseum/        # ChartMuseum manifests and publish scripts
-└── infra/                  # Helm charts and infrastructure definitions
+plate-platform/                         → plate-platform/plate-platform (umbrella)
+├── plate-mfe/                          → plate-platform/plate-mfe (MFE umbrella)
+│   ├── shell/                          → plate-platform/shell
+│   ├── origin-mfe/                     → plate-platform/origin-mfe
+│   ├── workloads-mfe/                  → plate-platform/workloads-mfe
+│   ├── assure-mfe/                     → plate-platform/assure-mfe
+│   ├── flows-mfe/                      → plate-platform/flows-mfe
+│   ├── plateai-mfe/                    → plate-platform/plateai-mfe
+│   ├── agents-mfe/                     → plate-platform/agents-mfe
+│   └── chat-mfe/                       → plate-platform/chat-mfe (standalone AI chat UI)
+├── apis/                               → plate-platform/plate-apis (backend umbrella)
+│   ├── assure/                         → plate-platform/assure-api (port 8085)
+│   ├── flows/                          → plate-platform/flows-api (port 8086)
+│   ├── origin/                         → plate-platform/origin-api (port 8081)
+│   ├── plate-auth/                     → plate-platform/plate-auth-common
+│   ├── workloads/                      → plate-platform/workloads-api (port 8088)
+│   └── ai-chat-api/                    → plate-platform/ai-chat-api (port 3010, Hono + Vercel AI SDK)
+├── mcp-servers/                        # Python MCP servers for LLM tool use
+│   ├── plate-assure-mcp/               → plate-platform/plate-assure-mcp
+│   ├── plate-origin-mcp/               → plate-platform/plate-origin-mcp
+│   └── plate-workloads-mcp/            → plate-platform/plate-workloads-mcp
+│
+├── agents/                # (local-only, DEPRECATED — replaced by apis/ai-chat-api)
+├── authentik-bootstrap/   # (local-only) Bootstrap scripts for Authentik IdP
+├── bootstrap-plate/       # (local-only) Helm charts + K8s manifests for platform bootstrap
+└── infra/                 # (local-only) Helm charts and infrastructure definitions
+```
+
+**Clone with submodules:**
+```bash
+git clone --recurse-submodules git@github.com:plate-platform/plate-platform.git
+# OR if already cloned:
+git submodule update --init --recursive
 ```
 
 ---
@@ -47,17 +64,15 @@ plate-platform/
 - **ESLint 9** for linting
 - **`@ai-sdk/vue`** — Vercel AI SDK `useChat` composable for streaming AI chat in MFEs
 
-### AI Chat API (`plate-mfe/ai-chat-api/`)
+### AI Chat API (`apis/ai-chat-api/`)
 - **Hono** + **`@hono/node-server`** — lightweight HTTP server (port 3010)
-- **Vercel AI SDK (`ai`)** — `streamText` with multi-step tool calling, `toDataStreamResponse` for streaming
-- **`@ai-sdk/anthropic`** + **`@ai-sdk/google`** — Claude Sonnet 4.5 and Gemini 2.0 Flash support
-- **Zod** — tool parameter schemas
-- **35+ tools** calling all three APIs:
-  - **Workloads** (15 tools): environments, apps, onboarding, scaling, Helm templates
-  - **Origin** (9 tools): infrastructure platforms, EKS clusters, GitOps, Crossplane
-  - **Assure** (11 tools): test projects, scenarios, AI-generated tests, test execution
-- Config: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `WORKLOADS_API_URL`, `ORIGIN_API_URL`, `ASSURE_API_URL`, `API_TOKEN`, `PORT`
-- **Chat UI** — Built into shell-mfe at `/ai-chat` route using `@ai-sdk/vue` Chat class
+- **Vercel AI SDK (`ai` v6)** — `streamText` with multi-step tool calling, `toUIMessageStreamResponse` for streaming
+- **`@ai-sdk/anthropic`** + **`@ai-sdk/google`** + **`@ai-sdk/openai`** (for Ollama) — Claude, Gemini, and local model support
+- **`@ai-sdk/mcp`** — MCP SSE client for loading tools from all 3 MCP servers at boot
+- **Tools are loaded exclusively from MCP servers** — no hardcoded tool definitions. If MCP init fails, chat requests return 503.
+- Supports local models via Ollama (`qwen2.5-coder`, `llama3.x`, `mistral`, `gemma`, etc.) — see `TOOL_CAPABLE_LOCAL` list in `src/index.ts` for models confirmed to support tool calling
+- Config: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `MCP_WORKLOADS_URL`, `MCP_ORIGIN_URL`, `MCP_ASSURE_URL`, `MAX_STEPS`, `PORT`
+- **Chat UI** — Standalone MFE at `plate-mfe/chat-mfe/` (port 3006), uses `@ai-sdk/vue` `Chat` class with `DefaultChatTransport`
 
 ### Backend (`apis/`)
 - **Go 1.23+** — all services
@@ -67,26 +82,25 @@ plate-platform/
 
 ### MCP Servers (`mcp-servers/`)
 - **Python** — Model Context Protocol servers enabling LLMs to call platform APIs
-- **For use by external MCP clients**: Claude Desktop, VS Code GitHub Copilot, Cline, etc.
+- **Single source of truth for tools** — used by both the web UI (via AI Chat API) and external MCP clients
 - **Three servers** (one per service): `plate-workloads-mcp`, `plate-origin-mcp`, `plate-assure-mcp`
-- Run in **stdio** or **SSE mode** (ports 8092-8094 in SSE mode)
-- **Not used by the web UI** — the AI Chat API provides the web interface
+- Run in **stdio** mode (for Claude Desktop, VS Code Copilot, Cline) or **SSE mode** (ports 8092-8094 for the AI Chat API and debugging)
+- ~71 tools total across the 3 servers
 
 ### AI Architecture
 
-There are **two separate AI systems**:
+**One unified tool system served two ways:**
 
 1. **AI Chat API** (Hono + Vercel AI SDK) — **For the web UI**
-   - Provides HTTP streaming chat endpoint at `/api/chat`
-   - 35+ tools calling Workloads, Origin, and Assure APIs directly via HTTP
-   - Accessible via shell-mfe at `/ai-chat` route
-   - Uses Claude or Gemini models via AI SDK
+   - Provides streaming chat endpoint at `POST /api/chat`
+   - Uses **MCP SSE clients** to load tools from all 3 MCP servers at boot
+   - Uses Claude, Gemini, or local Ollama models via AI SDK
+   - Accessible via `plate-mfe/chat-mfe/` (standalone MFE, port 3006)
+   - **If MCP servers aren't running, chat requests fail with 503**
 
 2. **MCP Servers** (Python) — **For external MCP clients**
-   - Expose tools via Model Context Protocol (stdio/SSE)
-   - Used by Claude Desktop, VS Code Copilot, Cline, etc.
-   - Same underlying API calls, different protocol
-   - **Cannot be directly called by Vercel AI SDK** (different protocol)
+   - Same servers, accessed via stdio from Claude Desktop, VS Code Copilot, Cline, etc.
+   - Same tools, same underlying API calls — no duplication
 
 **Note**: The Python AI agent (`agents/aiagent`) has been **deprecated** and is not started by `make dev`. The AI Chat API replaces it for web UI use cases.
 
@@ -111,6 +125,8 @@ There are **two separate AI systems**:
 | Assure MFE     | 3003  | http://localhost:3003        |
 | Flows MFE      | 3004  | http://localhost:3004        |
 | PlateAI MFE    | 3005  | http://localhost:3005        |
+| Chat MFE       | 3006  | http://localhost:3006        |
+| Agents MFE     | 3007  | http://localhost:3007        |
 | AI Chat API    | 3010  | http://localhost:3010        |
 
 ### APIs (local dev)
@@ -176,6 +192,35 @@ cd apis/workloads   # (or flows / origin / assure)
 go build -o <service-name>
 ./<service-name> serve          # default port from config.yaml
 ./<service-name> serve -p 8088  # override port
+```
+
+### AI Chat API (Node.js)
+
+```bash
+cd apis/ai-chat-api
+npm install
+cp .env.example .env   # set at least one of ANTHROPIC_API_KEY / GEMINI_API_KEY, or run Ollama locally
+npx tsx src/index.ts   # starts on :3010
+
+# Health check shows which MCP servers are connected + available models
+curl http://localhost:3010/health | jq
+```
+
+**MCP servers must be running first** (on ports 8092/8093/8094 in SSE mode) — the AI Chat API connects to them at boot and fails chat requests with 503 if unavailable.
+
+### MCP Servers (Python)
+
+```bash
+cd mcp-servers/plate-workloads-mcp   # (or plate-origin-mcp / plate-assure-mcp)
+python -m venv .venv && source .venv/bin/activate
+pip install -e .
+cp .env.example .env   # configure PLATE_*_API_URL etc.
+
+# SSE mode (for AI Chat API)
+MCP_TRANSPORT=sse MCP_PORT=8092 python -m plate_workloads_mcp.server
+
+# stdio mode (for Claude Desktop, Cline, etc.) — default, no env var needed
+python -m plate_workloads_mcp.server
 ```
 
 ### Production Build
@@ -248,7 +293,7 @@ cp .env.example .env  # set AUTHENTIK_TOKEN and AUTHENTIK_URL
 
 ## Module Federation (MFE Architecture)
 
-The **Shell** is the host. It loads 5 remote MFEs at runtime:
+The **Shell** is the host. It loads remote MFEs at runtime:
 
 ```
 originMfe:    http://localhost:3001/remoteEntry.js
@@ -256,13 +301,15 @@ workloadsMfe: http://localhost:3002/remoteEntry.js
 assureMfe:    http://localhost:3003/remoteEntry.js
 flowsMfe:     http://localhost:3004/remoteEntry.js
 plateaiMfe:   http://localhost:3005/remoteEntry.js
+chatMfe:      http://localhost:3006/remoteEntry.js
+agentsMfe:    http://localhost:3007/remoteEntry.js
 ```
 
 Shared dependencies across all MFEs: `vue`, `vue-router`, `pinia`.
 
 In production (Docker/K8s) all MFEs are served by a single Nginx container:
 - Shell at `/`
-- MFEs at `/mfe/{origin,workloads,assure,flows,plateai}/`
+- MFEs at `/mfe/{origin,workloads,assure,flows,plateai,chat,agents}/`
 - Health check at `/health`
 
 ---
@@ -395,8 +442,33 @@ kubectl get configmaps -A -l plate.io/onboarding=true
 
 ## Key Documentation
 
+- `README.md` (this repo's root) — umbrella setup + clone-with-submodules instructions
 - `plate-mfe/README.md` — comprehensive MFE guide (setup, architecture, K8s deploy)
 - `plate-mfe/arch.md` — architecture overview
 - `apis/README.md` — backend services overview and submodule setup
+- `apis/ai-chat-api/README.md` — AI Chat API setup, env vars, debug logging
 - `mcp-servers/plate-*-mcp/README.md` — individual MCP server docs
 - `apis/*/README.md` — per-service API documentation
+
+## Working with submodules
+
+This repo is an umbrella of submodules. When working inside one:
+
+```bash
+cd apis/ai-chat-api    # (or any other submodule)
+
+# You'll be in detached HEAD — switch to main before committing
+git checkout main
+git pull
+
+# Edit, commit, push as normal
+git add -A && git commit -m "..." && git push origin main
+
+# Back in the parent, bump the submodule pointer
+cd ..    # → apis/
+git add ai-chat-api && git commit -m "bump ai-chat-api" && git push
+cd ..    # → plate-platform/
+git add apis && git commit -m "bump apis" && git push
+```
+
+To pull latest from all submodules: `git submodule update --remote --merge`.
