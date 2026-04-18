@@ -1,0 +1,15 @@
+[submodule "plate-mfe"]
+	path = plate-mfe
+	url = git@github.com:plate-platform/plate-mfe.git
+[submodule "apis"]
+	path = apis
+	url = git@github.com:plate-platform/plate-apis.git
+[submodule "mcp-servers/plate-assure-mcp"]
+	path = mcp-servers/plate-assure-mcp
+	url = git@github.com:plate-platform/plate-assure-mcp.git
+[submodule "mcp-servers/plate-origin-mcp"]
+	path = mcp-servers/plate-origin-mcp
+	url = git@github.com:plate-platform/plate-origin-mcp.git
+[submodule "mcp-servers/plate-workloads-mcp"]
+	path = mcp-servers/plate-workloads-mcp
+	url = git@github.com:plate-platform/plate-workloads-mcp.git

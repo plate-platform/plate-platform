@@ -1,0 +1,23 @@
+# Logs & runtime state
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Local-only directories (not tracked by umbrella — each is internal/untracked)
+/agents/
+/authentik-bootstrap/
+/bootstrap-plate/
+/infra/
+
+# Claude Code project state
+.claude/
+
+# Build artifacts
+dist/
+node_modules/
+__pycache__/
+.venv/
