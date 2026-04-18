@@ -60,7 +60,7 @@ dev-mfes: _mklogdir
 	@cd $(MFE_DIR)/flows-mfe     && npm run dev > $(LOG_DIR)/flows.log         2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/plateai-mfe   && npm run dev > $(LOG_DIR)/plateai.log       2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/chat-mfe      && npm run dev > $(LOG_DIR)/chat.log          2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
-	@cd $(MFE_DIR)/ai-chat-api   && npm run dev > $(LOG_DIR)/ai-chat-api.log   2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/ai-chat-api   && npm run dev > $(LOG_DIR)/ai-chat-api.log   2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@echo "  $(GREEN)✓$(RESET) Shell          → http://localhost:3000"
 	@echo "  $(GREEN)✓$(RESET) Origin MFE     → http://localhost:3001"
 	@echo "  $(GREEN)✓$(RESET) Workloads MFE  → http://localhost:3002"
@@ -185,10 +185,12 @@ install: install-mfes install-python
 
 install-mfes:
 	@echo "$(CYAN)▶ Installing MFE dependencies$(RESET)"
-	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe ai-chat-api; do \
+	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe; do \
 	  echo "  npm install → $$mfe"; \
 	  cd $(MFE_DIR)/$$mfe && npm install --silent; \
 	done
+	@echo "  npm install → ai-chat-api"
+	@cd $(API_DIR)/ai-chat-api && npm install --silent
 
 install-python:
 	@echo "$(CYAN)▶ Installing Python dependencies$(RESET)"
