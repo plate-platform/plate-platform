@@ -34,6 +34,7 @@ RED   := \033[31m
         dev-mfes dev-apis dev-mcp \
         build-apis install port-forward \
         install-mfes install-apis install-python \
+        pull pull-latest \
         help
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -201,6 +202,22 @@ install-python:
 	done
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Pull umbrella + all submodules to their pinned commits
+# ─────────────────────────────────────────────────────────────────────────────
+pull:
+	@echo "$(CYAN)▶ Pulling umbrella + submodules (pinned commits)$(RESET)"
+	@git pull --recurse-submodules
+	@git submodule update --init --recursive
+	@echo "  $(GREEN)✓$(RESET) Umbrella + submodules synced"
+
+# Advance each submodule to the tip of its own main (not the pinned commit)
+pull-latest:
+	@echo "$(CYAN)▶ Pulling latest from each submodule's main branch$(RESET)"
+	@git pull
+	@git submodule update --init --recursive --remote --merge
+	@echo "  $(YELLOW)!$(RESET) Submodules are now at their remote tips — umbrella pointers may need bumping"
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Kubernetes port-forwards (Gitea + ChartMuseum)
 # ─────────────────────────────────────────────────────────────────────────────
 port-forward: _mklogdir
@@ -243,6 +260,10 @@ help:
 	@echo "  make install          Install all npm + Python deps"
 	@echo "  make install-mfes     npm install for all MFEs"
 	@echo "  make install-python   pip install for MCP servers"
+	@echo ""
+	@echo "$(BOLD)GIT$(RESET)"
+	@echo "  make pull             Pull umbrella + sync submodules to pinned commits"
+	@echo "  make pull-latest      Advance each submodule to its remote main tip"
 	@echo ""
 	@echo "$(BOLD)PORTS$(RESET)"
 	@echo "  3000  Shell           3001  Origin MFE      3002  Workloads MFE"
