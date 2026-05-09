@@ -61,7 +61,7 @@ dev-mfes: _mklogdir
 	@cd $(MFE_DIR)/flows-mfe     && npm run dev > $(LOG_DIR)/flows.log         2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/plateai-mfe   && npm run dev > $(LOG_DIR)/plateai.log       2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/chat-mfe      && npm run dev > $(LOG_DIR)/chat.log          2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
-	@cd $(MFE_DIR)/agents-mfe   && npm run dev > $(LOG_DIR)/agents.log         2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(MFE_DIR)/agents-factory-mfe && npm run dev > $(LOG_DIR)/agents.log    2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/ai-chat-api   && npm run dev > $(LOG_DIR)/ai-chat-api.log   2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@echo "  $(GREEN)✓$(RESET) Shell          → http://localhost:3000"
 	@echo "  $(GREEN)✓$(RESET) Origin MFE     → http://localhost:3001"
@@ -70,7 +70,7 @@ dev-mfes: _mklogdir
 	@echo "  $(GREEN)✓$(RESET) Flows MFE      → http://localhost:3004"
 	@echo "  $(GREEN)✓$(RESET) PlateAI MFE    → http://localhost:3005"
 	@echo "  $(GREEN)✓$(RESET) Chat MFE       → http://localhost:3006"
-	@echo "  $(GREEN)✓$(RESET) Agents MFE     → http://localhost:3007"
+	@echo "  $(GREEN)✓$(RESET) Agents Factory → http://localhost:3007"
 	@echo "  $(GREEN)✓$(RESET) AI Chat API    → http://localhost:3010"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ status:
 	  "Flows MFE:3004" \
 	  "PlateAI MFE:3005" \
 	  "Chat MFE:3006" \
-	  "Agents MFE:3007" \
+	  "Agents Factory MFE:3007" \
 	  "AI Chat API:3010" \
 	  "Origin API:8081" \
 	  "Assure API:8085" \
@@ -189,7 +189,7 @@ install: install-mfes install-python
 
 install-mfes:
 	@echo "$(CYAN)▶ Installing MFE dependencies$(RESET)"
-	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe agents-mfe; do \
+	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe agents-factory-mfe; do \
 	  echo "  npm install → $$mfe"; \
 	  cd $(MFE_DIR)/$$mfe && npm install --silent; \
 	done
