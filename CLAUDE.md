@@ -25,7 +25,8 @@ plate-platform/                         → plate-platform/plate-platform (umbre
 │   ├── assure-mfe/                     → plate-platform/assure-mfe
 │   ├── flows-mfe/                      → plate-platform/flows-mfe
 │   ├── plateai-mfe/                    → plate-platform/plateai-mfe
-│   └── chat-mfe/                       → plate-platform/chat-mfe (standalone AI chat UI)
+│   ├── chat-mfe/                       → plate-platform/chat-mfe (standalone AI chat UI)
+│   └── agents-mfe/                     (local-only, port 3007 — Agent Factory demo UI)
 ├── apis/                               → plate-platform/plate-apis (backend umbrella)
 │   ├── assure/                         → plate-platform/assure-api (port 8085)
 │   ├── flows/                          → plate-platform/flows-api (port 8086)
@@ -125,6 +126,7 @@ git submodule update --init --recursive
 | Flows MFE      | 3004  | http://localhost:3004        |
 | PlateAI MFE    | 3005  | http://localhost:3005        |
 | Chat MFE       | 3006  | http://localhost:3006        |
+| Agents MFE     | 3007  | http://localhost:3007        |
 | AI Chat API    | 3010  | http://localhost:3010        |
 
 ### APIs (local dev)

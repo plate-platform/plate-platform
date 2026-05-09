@@ -61,6 +61,7 @@ dev-mfes: _mklogdir
 	@cd $(MFE_DIR)/flows-mfe     && npm run dev > $(LOG_DIR)/flows.log         2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/plateai-mfe   && npm run dev > $(LOG_DIR)/plateai.log       2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/chat-mfe      && npm run dev > $(LOG_DIR)/chat.log          2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(MFE_DIR)/agents-mfe   && npm run dev > $(LOG_DIR)/agents.log         2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/ai-chat-api   && npm run dev > $(LOG_DIR)/ai-chat-api.log   2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@echo "  $(GREEN)✓$(RESET) Shell          → http://localhost:3000"
 	@echo "  $(GREEN)✓$(RESET) Origin MFE     → http://localhost:3001"
@@ -69,6 +70,7 @@ dev-mfes: _mklogdir
 	@echo "  $(GREEN)✓$(RESET) Flows MFE      → http://localhost:3004"
 	@echo "  $(GREEN)✓$(RESET) PlateAI MFE    → http://localhost:3005"
 	@echo "  $(GREEN)✓$(RESET) Chat MFE       → http://localhost:3006"
+	@echo "  $(GREEN)✓$(RESET) Agents MFE     → http://localhost:3007"
 	@echo "  $(GREEN)✓$(RESET) AI Chat API    → http://localhost:3010"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -121,7 +123,7 @@ stop:
 	  rm -f $(LOG_DIR)/.pids; \
 	fi
 	@# Also kill by port in case pids drifted
-	@for port in 3000 3001 3002 3003 3004 3005 3006 3010 8081 8085 8086 8088 8092 8093 8094; do \
+	@for port in 3000 3001 3002 3003 3004 3005 3006 3007 3010 8081 8085 8086 8088 8092 8093 8094; do \
 	  lsof -ti tcp:$$port 2>/dev/null | xargs kill 2>/dev/null || true; \
 	done
 	@echo "  $(GREEN)✓$(RESET) All services stopped"
@@ -151,6 +153,7 @@ status:
 	  "Flows MFE:3004" \
 	  "PlateAI MFE:3005" \
 	  "Chat MFE:3006" \
+	  "Agents MFE:3007" \
 	  "AI Chat API:3010" \
 	  "Origin API:8081" \
 	  "Assure API:8085" \
@@ -186,7 +189,7 @@ install: install-mfes install-python
 
 install-mfes:
 	@echo "$(CYAN)▶ Installing MFE dependencies$(RESET)"
-	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe; do \
+	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe agents-mfe; do \
 	  echo "  npm install → $$mfe"; \
 	  cd $(MFE_DIR)/$$mfe && npm install --silent; \
 	done
@@ -250,7 +253,7 @@ help:
 	@echo "  make logs-workloads   Tail a specific service log"
 	@echo ""
 	@echo "$(BOLD)INDIVIDUAL GROUPS$(RESET)"
-	@echo "  make dev-mfes         Shell + all MFEs + AI Chat API (3000-3006, 3010)"
+	@echo "  make dev-mfes         Shell + all MFEs + AI Chat API (3000-3007, 3010)"
 	@echo "  make dev-apis         Go APIs (8081, 8085, 8086, 8088)"
 	@echo "  make dev-mcp          MCP servers in SSE mode (8092-8094)"
 	@echo "  make port-forward     K8s port-forwards (Gitea :3180, ChartMuseum :8090)"
@@ -268,7 +271,8 @@ help:
 	@echo "$(BOLD)PORTS$(RESET)"
 	@echo "  3000  Shell           3001  Origin MFE      3002  Workloads MFE"
 	@echo "  3003  Assure MFE      3004  Flows MFE       3005  PlateAI MFE"
-	@echo "  3006  Chat MFE        3010  AI Chat API     3180  Gitea (pf)"
+	@echo "  3006  Chat MFE        3007  Agents MFE      3010  AI Chat API"
+	@echo "  3180  Gitea (pf)"
 	@echo "  8081  Origin API      8085  Assure API      8086  Flows API"
 	@echo "  8088  Workloads API   8090  ChartMuseum (pf)"
 	@echo "  8092  MCP Workloads   8093  MCP Origin      8094  MCP Assure"
