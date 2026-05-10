@@ -33,7 +33,8 @@ plate-platform/                         → plate-platform/plate-platform (umbre
 │   ├── origin/                         → plate-platform/origin-api (port 8081)
 │   ├── plate-auth/                     → plate-platform/plate-auth-common
 │   ├── workloads/                      → plate-platform/workloads-api (port 8088)
-│   └── ai-chat-api/                    → plate-platform/ai-chat-api (port 3010, Hono + Vercel AI SDK)
+│   ├── ai-chat-api/                    → plate-platform/ai-chat-api (port 3010, Hono + Vercel AI SDK)
+│   └── agents-factory/                 → plate-platform/agents-factory-api (port 8089, Go — Agent Factory control plane)
 ├── mcp-servers/                        # Python MCP servers for LLM tool use
 │   ├── plate-assure-mcp/               → plate-platform/plate-assure-mcp
 │   ├── plate-origin-mcp/               → plate-platform/plate-origin-mcp
@@ -126,17 +127,18 @@ git submodule update --init --recursive
 | Flows MFE      | 3004  | http://localhost:3004        |
 | PlateAI MFE    | 3005  | http://localhost:3005        |
 | Chat MFE       | 3006  | http://localhost:3006        |
-| Agents MFE     | 3007  | http://localhost:3007        |
+| Agents Factory MFE | 3007  | http://localhost:3007        |
 | AI Chat API    | 3010  | http://localhost:3010        |
 
 ### APIs (local dev)
 
 | Service        | Port  | URL                          |
 |----------------|-------|------------------------------|
-| Origin API     | 8081  | http://localhost:8081        |
-| Workloads API  | 8088  | http://localhost:8088        |
-| Assure API     | 8085  | http://localhost:8085        |
-| Flows API      | 8086  | http://localhost:8086        |
+| Origin API          | 8081  | http://localhost:8081        |
+| Workloads API       | 8088  | http://localhost:8088        |
+| Assure API          | 8085  | http://localhost:8085        |
+| Flows API           | 8086  | http://localhost:8086        |
+| Agents Factory API  | 8089  | http://localhost:8089        |
 
 ### MCP Servers (port 8092-8094 in SSE mode)
 

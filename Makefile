@@ -74,18 +74,20 @@ dev-mfes: _mklogdir
 	@echo "  $(GREEN)✓$(RESET) AI Chat API    → http://localhost:3010"
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Go APIs  (ports 8081 · 8085 · 8086 · 8088)
+# Go APIs  (ports 8081 · 8085 · 8086 · 8088 · 8089)
 # ─────────────────────────────────────────────────────────────────────────────
 dev-apis: _mklogdir build-apis
 	@echo "$(CYAN)▶ Go APIs$(RESET)"
-	@cd $(API_DIR)/origin    && ./origin    serve        > $(LOG_DIR)/api-origin.log    2>&1 & echo $$! >> $(LOG_DIR)/.pids
-	@cd $(API_DIR)/assure    && ./assure    serve        > $(LOG_DIR)/api-assure.log    2>&1 & echo $$! >> $(LOG_DIR)/.pids
-	@cd $(API_DIR)/flows     && ./flows     serve        > $(LOG_DIR)/api-flows.log     2>&1 & echo $$! >> $(LOG_DIR)/.pids
-	@cd $(API_DIR)/workloads && ./workloads serve        > $(LOG_DIR)/api-workloads.log 2>&1 & echo $$! >> $(LOG_DIR)/.pids
-	@echo "  $(GREEN)✓$(RESET) Origin API     → http://localhost:8081"
-	@echo "  $(GREEN)✓$(RESET) Assure API     → http://localhost:8085"
-	@echo "  $(GREEN)✓$(RESET) Flows API      → http://localhost:8086"
-	@echo "  $(GREEN)✓$(RESET) Workloads API  → http://localhost:8088"
+	@cd $(API_DIR)/origin          && ./origin          serve > $(LOG_DIR)/api-origin.log          2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/assure          && ./assure          serve > $(LOG_DIR)/api-assure.log          2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/flows           && ./flows           serve > $(LOG_DIR)/api-flows.log           2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/workloads       && ./workloads       serve > $(LOG_DIR)/api-workloads.log       2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/agents-factory  && ./agents-factory  serve > $(LOG_DIR)/api-agents-factory.log  2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@echo "  $(GREEN)✓$(RESET) Origin API       → http://localhost:8081"
+	@echo "  $(GREEN)✓$(RESET) Assure API       → http://localhost:8085"
+	@echo "  $(GREEN)✓$(RESET) Flows API        → http://localhost:8086"
+	@echo "  $(GREEN)✓$(RESET) Workloads API    → http://localhost:8088"
+	@echo "  $(GREEN)✓$(RESET) Agents Factory   → http://localhost:8089"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MCP Servers  (stdio mode — started on-demand by clients; SSE mode optional)
@@ -123,7 +125,7 @@ stop:
 	  rm -f $(LOG_DIR)/.pids; \
 	fi
 	@# Also kill by port in case pids drifted
-	@for port in 3000 3001 3002 3003 3004 3005 3006 3007 3010 8081 8085 8086 8088 8092 8093 8094; do \
+	@for port in 3000 3001 3002 3003 3004 3005 3006 3007 3010 8081 8085 8086 8088 8089 8092 8093 8094; do \
 	  lsof -ti tcp:$$port 2>/dev/null | xargs kill 2>/dev/null || true; \
 	done
 	@echo "  $(GREEN)✓$(RESET) All services stopped"
@@ -159,6 +161,7 @@ status:
 	  "Assure API:8085" \
 	  "Flows API:8086" \
 	  "Workloads API:8088" \
+	  "Agents Factory API:8089" \
 	  "MCP Workloads:8092" \
 	  "MCP Origin:8093" \
 	  "MCP Assure:8094"; do \
@@ -176,10 +179,11 @@ status:
 # ─────────────────────────────────────────────────────────────────────────────
 build-apis:
 	@echo "$(CYAN)▶ Building Go APIs$(RESET)"
-	@cd $(API_DIR)/origin    && go build -o origin    . && echo "  $(GREEN)✓$(RESET) origin"
-	@cd $(API_DIR)/assure    && go build -o assure    . && echo "  $(GREEN)✓$(RESET) assure"
-	@cd $(API_DIR)/flows     && go build -o flows     . && echo "  $(GREEN)✓$(RESET) flows"
-	@cd $(API_DIR)/workloads && go build -o workloads . && echo "  $(GREEN)✓$(RESET) workloads"
+	@cd $(API_DIR)/origin         && go build -o origin         . && echo "  $(GREEN)✓$(RESET) origin"
+	@cd $(API_DIR)/assure         && go build -o assure         . && echo "  $(GREEN)✓$(RESET) assure"
+	@cd $(API_DIR)/flows          && go build -o flows          . && echo "  $(GREEN)✓$(RESET) flows"
+	@cd $(API_DIR)/workloads      && go build -o workloads      . && echo "  $(GREEN)✓$(RESET) workloads"
+	@cd $(API_DIR)/agents-factory && go build -o agents-factory . && echo "  $(GREEN)✓$(RESET) agents-factory"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Install dependencies
