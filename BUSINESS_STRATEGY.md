@@ -39,8 +39,9 @@ The pattern is identical:
 ### Give away free (open source)
 
 **The full IDP platform:**
-- Shell, Workloads, Origin, Flows, Assure
+- Shell, Workloads, Origin, Flows
 - Plate Assistant + all MCP servers
+- Assure — core features only (see table below)
 - Basic Agent Factory: registry, teams, providers, tools, agents CRUD — single provider (kagent only)
 
 **Why give this away?**
@@ -54,6 +55,28 @@ The MCP servers are the secret weapon here. Because Plate exposes itself as MCP 
 ---
 
 ### Charge for (enterprise)
+
+**0. Assure — AI-powered and cloud browser features**
+
+Assure's core (test project management, test suites, test cases, variables, environments, Playwright export, workspace test runner) is free. The expensive operations are enterprise-gated because they require paid external services — Browserbase cloud browser sessions and AI vision model calls.
+
+| Assure Feature | Tier | Why |
+|---|---|---|
+| Test project / suite / case CRUD | OSS | No external cost |
+| Variables & environments | OSS | No external cost |
+| Playwright script import | OSS | No external cost |
+| Workspace test runner (Maven/Gradle/pytest) | OSS | Local compute only |
+| Test step execution (local browser) | OSS | Local Chrome, no Browserbase |
+| **Test step execution (cloud browser)** | Enterprise | Browserbase session — pay per minute |
+| **Browser recording** | Enterprise | Browserbase session — pay per minute |
+| **Element picker** | Enterprise | Requires active Browserbase session |
+| **AI test generation** | Enterprise | AI API call per generation (vision model) |
+| **App analysis & scenario suggestions** | Enterprise | Browserbase session + AI vision call |
+| **Autonomous goal-based testing** | Enterprise | Multi-turn AI vision loop + Browserbase — highest cost per run |
+| **RAG-enhanced testing** | Enterprise | AI knowledge base indexing + retrieval per run |
+| **Cost metrics dashboard** | Enterprise | Meaningful only when enterprise features in use |
+
+The OSS tier still delivers real value — you can write, manage, and run tests against a local browser. Enterprise unlocks the AI-powered and cloud-browser features that make Assure genuinely powerful but genuinely costly.
 
 **1. Agent Factory Multi-Cloud**
 
@@ -107,18 +130,32 @@ Run the Agent Factory control plane for customers. They connect their clusters a
 
 | Feature | OSS | Enterprise |
 |---|---|---|
+| **Platform Core** | | |
 | Shell + MFE architecture | ✓ | ✓ |
 | Workloads — app onboarding + K8s deploy | ✓ | ✓ |
 | Origin — infrastructure catalog | ✓ | ✓ |
 | Flows — automation pipelines | ✓ | ✓ |
-| Assure — quality + browser automation | ✓ | ✓ |
 | Plate Assistant (AI chat + MCP) | ✓ | ✓ |
 | MCP servers (workloads, origin, assure) | ✓ | ✓ |
-| Agent Factory — kagent provider | ✓ | ✓ |
-| Agent Factory — teams, tools, registry | ✓ | ✓ |
-| Agent Factory — AWS Bedrock provider | — | ✓ |
-| Agent Factory — GCP Vertex provider | — | ✓ |
-| Agent Factory — Azure AI provider | — | ✓ |
+| **Assure — Test Automation** | | |
+| Test project / suite / case management | ✓ | ✓ |
+| Variables, environments, Playwright export | ✓ | ✓ |
+| Workspace test runner (Maven/Gradle/pytest) | ✓ | ✓ |
+| Test execution with local browser | ✓ | ✓ |
+| Cloud browser execution (Browserbase) | — | ✓ |
+| Browser interaction recording | — | ✓ |
+| Element picker (live browser) | — | ✓ |
+| AI test generation from prompts | — | ✓ |
+| App analysis + scenario suggestions | — | ✓ |
+| Autonomous goal-based testing | — | ✓ |
+| RAG-enhanced testing (knowledge base) | — | ✓ |
+| Cost metrics dashboard | — | ✓ |
+| **Agent Factory** | | |
+| Teams, tools, registry CRUD | ✓ | ✓ |
+| kagent provider (single K8s cluster) | ✓ | ✓ |
+| AWS Bedrock provider | — | ✓ |
+| GCP Vertex AI provider | — | ✓ |
+| Azure AI provider | — | ✓ |
 | Provider discover + import (existing agents) | — | ✓ |
 | Blast radius analysis | — | ✓ |
 | Agent SLOs + burn rate alerting | — | ✓ |
@@ -128,6 +165,7 @@ Run the Agent Factory control plane for customers. They connect their clusters a
 | Federated agent catalog (cross-team) | — | ✓ |
 | Multi-agent pipeline DAGs | — | ✓ |
 | Shadow mode / canary rollouts | — | ✓ |
+| **Platform** | | |
 | SaaS managed control plane | — | ✓ |
 | SSO / SAML / enterprise RBAC | — | ✓ |
 | SLA + enterprise support | — | ✓ |
