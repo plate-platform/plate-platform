@@ -13,8 +13,17 @@ logs/
 /bootstrap-plate/
 /infra/
 
-# Claude Code project state
-.claude/
+# Claude Code — track shareable team state (agents/commands/skills + base settings),
+# ignore user-specific local state.
+.claude/*
+!.claude/agents/
+!.claude/commands/
+!.claude/skills/
+!.claude/settings.json
+.claude/settings.local.json
+.claude/cache/
+.claude/history/
+.claude/sessions/
 
 # Build artifacts
 dist/

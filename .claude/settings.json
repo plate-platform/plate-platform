@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make:*)",
+      "Bash(make dev)",
+      "Bash(make stop)",
+      "Bash(make status)",
+      "Bash(make logs)",
+      "Bash(make dev-mfes)",
+      "Bash(make dev-apis)",
+      "Bash(make dev-mcp)",
+      "Bash(make build-apis)",
+      "Bash(make install)",
+      "Bash(make port-forward)",
+      "Bash(make help)",
+      "Bash(go build:*)",
+      "Bash(go vet:*)",
+      "Bash(go test:*)",
+      "Bash(go mod:*)",
+      "Bash(go run:*)",
+      "Bash(gofmt:*)",
+      "Bash(npm install:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run dev:*)",
+      "Bash(npm test:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx tsx:*)",
+      "Bash(npx vite:*)",
+      "Bash(npx eslint:*)",
+      "Bash(python3 -m venv:*)",
+      "Bash(pip install:*)",
+      "Bash(python3 -m:*)",
+      "Bash(pytest:*)",
+      "Bash(kubectl get:*)",
+      "Bash(kubectl describe:*)",
+      "Bash(kubectl logs:*)",
+      "Bash(kubectl config:*)",
+      "Bash(helm list:*)",
+      "Bash(helm search:*)",
+      "Bash(helm show:*)",
+      "Bash(helm repo:*)",
+      "Bash(helm template:*)",
+      "Bash(curl -s http://localhost:*)",
+      "Bash(curl http://localhost:*)",
+      "Bash(curl -fsSL http://localhost:*)",
+      "Bash(nc -z localhost:*)",
+      "Bash(lsof -i:*)",
+      "Bash(lsof -nPi:*)",
+      "Bash(ps aux:*)",
+      "Bash(tail:*)",
+      "Bash(jq:*)",
+      "Bash(yq:*)",
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(git submodule status)",
+      "Bash(git submodule foreach:*)",
+      "Bash(git remote -v)",
+      "Bash(git rev-parse:*)",
+      "Bash(git show:*)",
+      "Bash(git stash list)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh repo view:*)",
+      "Bash(gh api:*)",
+      "Bash(docker images:*)",
+      "Bash(docker ps:*)",
+      "Bash(docker logs:*)",
+      "Bash(find . -name:*)",
+      "Bash(find . -type:*)",
+      "Bash(grep -r:*)",
+      "Bash(rg:*)",
+      "Bash(tree:*)"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard origin/*)",
+      "Bash(kubectl delete:*)",
+      "Bash(helm uninstall:*)",
+      "Bash(helm delete:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in */config.yaml|*/go.mod|*/package.json|*/vite.config.*|*/Dockerfile*|*/docker-compose*|*/Makefile) jq -n --arg f \"$f\" '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Significant file modified: \\($f). If this adds/removes a service, port, or config key, remind the user to update CLAUDE.md.\"}}' ;; esac; } 2>/dev/null || true",
+            "statusMessage": "Checking if CLAUDE.md needs updating..."
+          },
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in */apis/*|*/plate-mfe/*|*/mcp-servers/plate-*) sm=$(echo \"$f\" | sed -nE 's#.*/(apis|plate-mfe|mcp-servers/plate-[a-z-]+)/.*#\\1#p'); if [ -n \"$sm\" ] && [ -d \"$CLAUDE_PROJECT_DIR/$sm\" ]; then branch=$(cd \"$CLAUDE_PROJECT_DIR/$sm\" 2>/dev/null && git rev-parse --abbrev-ref HEAD 2>/dev/null); if [ \"$branch\" = \"HEAD\" ]; then jq -n --arg sm \"$sm\" '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Edited file inside submodule \\($sm) which is in DETACHED HEAD. Use /submodule-commit to checkout main + push + bump pointer correctly.\"}}'; fi; fi ;; esac; } 2>/dev/null || true"
+          }
+        ]
+      }
+    ]
+  }
+}
