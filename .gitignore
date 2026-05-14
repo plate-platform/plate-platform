@@ -9,6 +9,7 @@ logs/
 
 # Local-only directories (not tracked by umbrella — each is internal/untracked)
 /agents/
+/agents-gitops/
 /authentik-bootstrap/
 /bootstrap-plate/
 /infra/
