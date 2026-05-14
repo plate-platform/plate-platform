@@ -29,12 +29,13 @@ GREEN := \033[32m
 CYAN  := \033[36m
 YELLOW:= \033[33m
 RED   := \033[31m
+DIM   := \033[2m
 
 .PHONY: all dev stop logs status \
         dev-mfes dev-apis dev-mcp \
         build-apis install port-forward \
         install-mfes install-apis install-python \
-        pull pull-latest \
+        pull pull-latest sync \
         help
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -225,6 +226,62 @@ pull-latest:
 	@echo "  $(YELLOW)!$(RESET) Submodules are now at their remote tips — umbrella pointers may need bumping"
 
 # ─────────────────────────────────────────────────────────────────────────────
+# sync — workspace setup target for devs
+#
+#   make sync                 # umbrella + every submodule on `main`, ff to origin
+#   make sync BRANCH=feature  # same but each submodule checks out BRANCH (falls
+#                             # back to main if BRANCH doesn't exist in that repo)
+#
+# Differs from `pull` / `pull-latest`: leaves every submodule ON A BRANCH (not
+# detached HEAD), fast-forwarded to origin — devs can immediately edit + push.
+# Refuses to overwrite uncommitted changes.
+# ─────────────────────────────────────────────────────────────────────────────
+BRANCH ?= main
+
+sync:
+	@echo "$(BOLD)$(GREEN)▶ Syncing workspace (umbrella + submodules → $(BRANCH))$(RESET)"
+	@# 1. Refuse if umbrella has uncommitted changes
+	@if ! git diff --quiet || ! git diff --cached --quiet; then \
+	  echo "$(RED)✗$(RESET) Umbrella has uncommitted changes. Commit or stash first."; \
+	  git status --short; \
+	  exit 1; \
+	fi
+	@# 2. Refuse if any submodule has uncommitted changes
+	@dirty=$$(git submodule foreach --quiet --recursive 'git diff --quiet && git diff --cached --quiet || echo "$$displaypath"'); \
+	if [ -n "$$dirty" ]; then \
+	  echo "$(RED)✗$(RESET) The following submodules have uncommitted changes — commit or stash first:"; \
+	  echo "$$dirty" | sed 's/^/    /'; \
+	  exit 1; \
+	fi
+	@# 3. Update umbrella
+	@echo "$(CYAN)[1/3]$(RESET) Umbrella: checkout $(BRANCH) + pull --ff-only"
+	@git checkout $(BRANCH) 2>/dev/null || git checkout main
+	@git pull --ff-only origin $$(git rev-parse --abbrev-ref HEAD)
+	@# 4. Ensure submodules exist at their pinned SHAs
+	@echo "$(CYAN)[2/3]$(RESET) Submodules: init + update to umbrella-pinned SHAs"
+	@git submodule update --init --recursive
+	@# 5. For each submodule: checkout BRANCH (or main fallback) and ff-pull
+	@echo "$(CYAN)[3/3]$(RESET) Submodules: checkout branch + fast-forward"
+	@git submodule foreach --quiet --recursive ' \
+	  target="$(BRANCH)"; \
+	  if ! git show-ref --verify --quiet "refs/heads/$$target" && \
+	     ! git ls-remote --exit-code --heads origin "$$target" >/dev/null 2>&1; then \
+	    echo "  $$displaypath: branch $$target not found, using main"; \
+	    target=main; \
+	  fi; \
+	  if git show-ref --verify --quiet "refs/heads/$$target"; then \
+	    git checkout -q "$$target"; \
+	  else \
+	    git checkout -q -b "$$target" "origin/$$target"; \
+	  fi; \
+	  git pull --ff-only origin "$$target" >/dev/null 2>&1 && \
+	    echo "  $(GREEN)✓$(RESET) $$displaypath → $$target ($$(git rev-parse --short HEAD))" || \
+	    echo "  $(YELLOW)!$(RESET) $$displaypath → $$target (ff failed; local diverged from origin)" \
+	'
+	@echo "$(BOLD)$(GREEN)✓ Workspace synced — every submodule is on a branch, ready to edit.$(RESET)"
+	@echo "$(DIM)Note: umbrella pointers may now differ from submodule tips. Run 'git status' to see; commit a bump if intended.$(RESET)"
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Kubernetes port-forwards (Gitea + ChartMuseum)
 # ─────────────────────────────────────────────────────────────────────────────
 port-forward: _mklogdir
@@ -271,6 +328,7 @@ help:
 	@echo "$(BOLD)GIT$(RESET)"
 	@echo "  make pull             Pull umbrella + sync submodules to pinned commits"
 	@echo "  make pull-latest      Advance each submodule to its remote main tip"
+	@echo "  make sync [BRANCH=x]  Dev workspace setup: umbrella + every submodule on a branch (default main), ff to origin"
 	@echo ""
 	@echo "$(BOLD)PORTS$(RESET)"
 	@echo "  3000  Shell           3001  Origin MFE      3002  Workloads MFE"
