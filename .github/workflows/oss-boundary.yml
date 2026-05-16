@@ -1,0 +1,190 @@
+# OSS / enterprise boundary guard.
+#
+# These seven checks enforce the Plan 03 architecture: vendor SDKs, AI route
+# handlers, and AI-flag UI conditionals must never leak from the enterprise
+# overlay into the OSS modules. Each check is a static / standalone command
+# — no real database, no API keys required.
+#
+# When a check fails, the job stops with a `::error::` annotation pointing at
+# the offending file. Run the same commands locally before pushing:
+#
+#   make oss-boundary    # if you add a Makefile target wrapping these
+#
+# Adding a new boundary check? Keep it cheap (<5s). Anything that needs a
+# real DB or API key belongs in a separate integration-test workflow.
+
+name: OSS boundary
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apis/assure/**'
+      - 'plate-mfe/assure-mfe/**'
+      - '.github/workflows/oss-boundary.yml'
+  pull_request:
+    paths:
+      - 'apis/assure/**'
+      - 'plate-mfe/assure-mfe/**'
+      - '.github/workflows/oss-boundary.yml'
+
+jobs:
+  boundary:
+    name: OSS doesn't leak enterprise
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Check out repo with submodules
+        uses: actions/checkout@v4
+        with:
+          # OSS Go module + OSS MFE both live as submodules in this umbrella.
+          submodules: recursive
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: apis/assure/go.sum
+
+      # ── Check 1 ────────────────────────────────────────────────
+      # OSS Go module must not import anything from the enterprise module.
+      # The compiler already rejects this in practice (separate modules, no
+      # replace), but a grep catches the case where someone copies an
+      # enterprise package path into a comment that later becomes code.
+      - name: '1/7 — OSS has no enterprise imports'
+        working-directory: apis/assure
+        run: |
+          set -euo pipefail
+          # Strip comments before grepping so `// see assure-enterprise/...`
+          # in legitimate docs doesn't trip the check.
+          leaks=$(grep -rnE '^[^/]*"github.com/plate-platform/assure-enterprise' --include='*.go' . || true)
+          if [ -n "$leaks" ]; then
+            echo "::error::OSS Go code imports from the enterprise module — boundary violation"
+            echo "$leaks"
+            exit 1
+          fi
+          echo "OK — no enterprise imports in OSS"
+
+      # ── Check 2 ────────────────────────────────────────────────
+      # OSS go.mod / go.sum must not pull in proprietary vendor SDKs. AI and
+      # cloud-browser dependencies belong in the enterprise overlay; OSS
+      # talks to them only through the drivers.AIProvider / BrowserDriver
+      # interfaces.
+      - name: '2/7 — OSS go.mod/go.sum has no proprietary AI/cloud SDKs'
+        working-directory: apis/assure
+        run: |
+          set -euo pipefail
+          # Pattern matches the major proprietary SDK module paths. Add more
+          # as new vendors are introduced enterprise-side.
+          DENY='sashabaranov/go-openai|openai/openai-go|anthropics/anthropic-sdk-go|browserbase/|google/generative-ai-go'
+          leaks=$(grep -EiHn "$DENY" go.mod go.sum || true)
+          if [ -n "$leaks" ]; then
+            echo "::error::Proprietary vendor SDK landed in OSS go.mod/go.sum"
+            echo "$leaks"
+            echo ""
+            echo "Move the dependency to plate-platform-enterprise/apis/assure-enterprise"
+            echo "and access it through drivers.AIProvider / drivers.BrowserDriver."
+            exit 1
+          fi
+          echo "OK — no proprietary SDKs in OSS"
+
+      # ── Check 3 ────────────────────────────────────────────────
+      # OSS module must build and test standalone. GOWORK=off is the key
+      # trick: workspace mode lets enterprise see OSS, so without it any
+      # accidental reverse-direction import would surface here.
+      - name: '3/7 — OSS builds standalone (GOWORK=off)'
+        working-directory: apis/assure
+        env:
+          GOWORK: off
+        run: |
+          set -euo pipefail
+          go build ./...
+          go test ./drivers/...
+          echo "OK — OSS builds + tests pass without workspace"
+
+      # ── Check 4 ────────────────────────────────────────────────
+      # The three pure-AI routes (generate-test, analyze-app, ai-chat) live
+      # in the enterprise binary, not in OSS api/server.go. ExecuteAutonomous
+      # stays in OSS by design (orchestration handler) — so we DO assert it.
+      - name: '4/7 — OSS server.go registers no enterprise-only AI routes'
+        working-directory: apis/assure
+        run: |
+          set -euo pipefail
+          forbidden='"generate-test"|"analyze-app"|"ai-chat"'
+          leaks=$(grep -EnH "$forbidden" api/server.go || true)
+          if [ -n "$leaks" ]; then
+            echo "::error::Enterprise-only AI route registered in OSS api/server.go"
+            echo "$leaks"
+            exit 1
+          fi
+          # ExecuteAutonomous is OSS-side orchestration — must stay.
+          if ! grep -qE '"execute-autonomous"' api/server.go; then
+            echo "::error::execute-autonomous route missing from api/server.go"
+            exit 1
+          fi
+          echo "OK — OSS server.go has no enterprise AI routes; execute-autonomous present"
+
+      # ── Check 5 ────────────────────────────────────────────────
+      # /api/v1/features.tier must be computed from the live drivers.Registry,
+      # never hardcoded. We assert two patterns: the default "oss" assignment
+      # and the conditional flip to "enterprise" gated on registry state.
+      - name: '5/7 — features.go computes tier from registry'
+        working-directory: apis/assure
+        run: |
+          set -euo pipefail
+          if ! grep -qE 'tier\s*:?=\s*"oss"' api/features.go; then
+            echo "::error::api/features.go must default tier to \"oss\""
+            exit 1
+          fi
+          # The flip must be conditional on registry state, not unconditional.
+          if grep -qE '^\s*resp\.Body\.Tier\s*=\s*"enterprise"' api/features.go; then
+            echo "::error::api/features.go hardcodes tier=enterprise — must be computed from drivers.Registry"
+            exit 1
+          fi
+          if ! grep -qE 'cloudBrowser\s*\|\|\s*hasAI' api/features.go; then
+            echo "::error::api/features.go must compute tier from registry (cloudBrowser/hasAI check missing)"
+            exit 1
+          fi
+          echo "OK — tier computed dynamically from registry"
+
+      # ── Check 6 ────────────────────────────────────────────────
+      # The transitional INLINE_ENTERPRISE_UI feature flag must default to
+      # false so OSS-only deployments do not render inline AI buttons. Phase
+      # 2f landed; the default flip is enforced here so it can't silently
+      # regress.
+      - name: '6/7 — INLINE_ENTERPRISE_UI defaults to false'
+        working-directory: plate-mfe/assure-mfe
+        run: |
+          set -euo pipefail
+          if ! grep -qE 'VITE_ASSURE_INLINE_ENTERPRISE_UI\s*===\s*.true.' src/config/featureFlags.js; then
+            echo "::error::INLINE_ENTERPRISE_UI must default to false — use === 'true' (opt-in), not !== 'false' (opt-out)"
+            exit 1
+          fi
+          echo "OK — inline AI UI is opt-in only"
+
+      # ── Check 7 ────────────────────────────────────────────────
+      # OSS MFE must use <ExtensionSlot> for enterprise-contributed UI, not
+      # if-feature-flag branches. Phase 2e deliberately removed every
+      # features.ai conditional.
+      - name: '7/7 — assure-mfe has no features.ai conditionals'
+        working-directory: plate-mfe/assure-mfe
+        run: |
+          set -euo pipefail
+          # The grep targets the patterns Phase 2e killed. We exclude .test.
+          # files because tests may exercise legacy code paths intentionally.
+          leaks=$(grep -rnE 'features\.(ai|aiGeneration|cloudBrowser|aiEnabled)' src/ --include='*.vue' --include='*.ts' --include='*.js' | grep -v '\.test\.' || true)
+          if [ -n "$leaks" ]; then
+            echo "::error::assure-mfe uses features.ai conditional — use <ExtensionSlot> instead"
+            echo "$leaks"
+            echo ""
+            echo "See plans/oss-enterprise-split/03-assure.md Phase 2e for the pattern."
+            exit 1
+          fi
+          echo "OK — no features.ai conditionals in assure-mfe"
+
+      - name: Summary
+        if: success()
+        run: |
+          echo "All 7 OSS boundary checks passed."
+          echo "OSS module is clean of enterprise-only code and dependencies."
