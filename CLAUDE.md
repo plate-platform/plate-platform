@@ -26,6 +26,7 @@ plate-platform/                         → plate-platform/plate-platform (umbre
 │   ├── flows-mfe/                      → plate-platform/flows-mfe
 │   ├── plateai-mfe/                    → plate-platform/plateai-mfe
 │   ├── chat-mfe/                       → plate-platform/chat-mfe (standalone AI chat UI)
+│   ├── cost-mfe/                       (port 3008 — AI cost dashboard; subdirectory of plate-mfe, no separate repo yet)
 │   └── agents-mfe/                     (local-only, port 3007 — Agent Factory demo UI)
 ├── apis/                               → plate-platform/plate-apis (backend umbrella)
 │   ├── assure/                         → plate-platform/assure-api (port 8085)
@@ -34,7 +35,8 @@ plate-platform/                         → plate-platform/plate-platform (umbre
 │   ├── plate-auth/                     → plate-platform/plate-auth-common
 │   ├── workloads/                      → plate-platform/workloads-api (port 8088)
 │   ├── ai-chat-api/                    → plate-platform/ai-chat-api (port 3010, Hono + Vercel AI SDK)
-│   └── agents-factory/                 → plate-platform/agents-factory-api (port 8089, Go — Agent Factory control plane)
+│   ├── agents-factory/                 → plate-platform/agents-factory-api (port 8089, Go — Agent Factory control plane)
+│   └── cost-api/                       (port 8090, Go — AI cost ledger; subdirectory of plate-apis, no separate repo yet)
 ├── mcp-servers/                        # Python MCP servers for LLM tool use
 │   ├── plate-assure-mcp/               → plate-platform/plate-assure-mcp
 │   ├── plate-origin-mcp/               → plate-platform/plate-origin-mcp
@@ -128,6 +130,7 @@ git submodule update --init --recursive
 | PlateAI MFE    | 3005  | http://localhost:3005        |
 | Chat MFE       | 3006  | http://localhost:3006        |
 | Agents Factory MFE | 3007  | http://localhost:3007        |
+| Cost MFE       | 3008  | http://localhost:3008        |
 | AI Chat API    | 3010  | http://localhost:3010        |
 
 ### APIs (local dev)
@@ -139,6 +142,7 @@ git submodule update --init --recursive
 | Assure API          | 8085  | http://localhost:8085        |
 | Flows API           | 8086  | http://localhost:8086        |
 | Agents Factory API  | 8089  | http://localhost:8089        |
+| Cost API            | 8090  | http://localhost:8090        |
 
 ### MCP Servers (port 8092-8094 in SSE mode)
 
@@ -255,6 +259,7 @@ window.__PLATE_CONFIG__ = {
   FLOWS_API_URL: 'http://localhost:8086/api/v1',
   ASSURE_API_URL: 'http://localhost:8085/api/v1',
   WORKLOADS_API_URL: 'http://localhost:8088/api/v1',
+  COST_API_URL: 'http://localhost:8090',
   ENABLE_DARK_MODE: true,
 }
 ```
@@ -304,13 +309,14 @@ assureMfe:    http://localhost:3003/remoteEntry.js
 flowsMfe:     http://localhost:3004/remoteEntry.js
 plateaiMfe:   http://localhost:3005/remoteEntry.js
 chatMfe:      http://localhost:3006/remoteEntry.js
+costMfe:      http://localhost:3008/remoteEntry.js
 ```
 
 Shared dependencies across all MFEs: `vue`, `vue-router`, `pinia`.
 
 In production (Docker/K8s) all MFEs are served by a single Nginx container:
 - Shell at `/`
-- MFEs at `/mfe/{origin,workloads,assure,flows,plateai,chat}/`
+- MFEs at `/mfe/{origin,workloads,assure,flows,plateai,chat,cost}/`
 - Health check at `/health`
 
 ---
@@ -441,6 +447,80 @@ kubectl get configmaps -A -l plate.io/onboarding=true
 
 ---
 
+## AI Cost Dashboard
+
+The **Cost API** (`apis/cost-api`, port 8090) is the central ledger and dashboard
+backend for AI token usage and spend across Plate. The **Cost MFE**
+(`plate-mfe/cost-mfe`, port 3008) is the cross-cutting dashboard UI; the
+existing Assure-embedded `CostDashboardTab.vue` in `assure-enterprise-mfe`
+also surfaces per-run cost via an assure-api proxy.
+
+Canonical design doc: `~/.claude/plans/plate-cost-dashboard-transient-cloud.md`.
+
+### Architecture in one paragraph
+
+Every AI call from `ai-chat-api` (chat) and Assure (test generation / self-healing /
+autonomous testing / etc.) emits one event to `cost-api`. cost-api validates,
+prices via a versioned rate-card lookup, captures a pricing snapshot for
+historical accuracy, and stores the event. Reads (cards, breakdowns, run
+drilldown) come from indexed event queries — no rollup tables in v1. The
+dashboard shows total cost, payer split (Plate-managed vs customer BYOK),
+breakdowns by component / model / project, plus a launch banner driven by
+backfill status and a missing-pricing warning when events lack rate-card rows.
+
+### Required env vars (every service)
+
+Both `ai-chat-api` and `assure-api` validate these at startup. Missing or
+invalid → service refuses to boot.
+
+| Variable | Required when | Purpose |
+|---|---|---|
+| `PLATE_ENV` | Always (`dev`/`staging`/`prod`/`sandbox`) | Tags every event's `environment` column |
+| `PLATE_CUSTOMER_ID` | `PLATE_ENV` ∈ {staging, prod, sandbox} AND not internal | Logical customer identifier; required for GDPR-aware deletion (plan §27.2) |
+| `PLATE_INTERNAL_DEPLOYMENT=true` | Plate's own staging/prod/sandbox (no customer) | Bypasses the `PLATE_CUSTOMER_ID` requirement for internal envs |
+| `CUSTOMER_<PROVIDER>_API_KEY` | BYOK customers | When set, mirrored into `<PROVIDER>_API_KEY` at boot; tags events as `payer=customer_byok` |
+
+### Cost-api specific env vars
+
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_DSN` or `DATABASE_URL` | Postgres connection string (cost-api is the only Postgres-backed service besides Assure) |
+| `COST_API_S2S_TOKENS` | Comma-separated allowlist for `POST /api/v1/usage/events` and proxied `GET /cost/*` calls |
+| `COST_API_ADMIN_ROLE` | Role claim required on user JWTs for direct UI access; defaults to `platform-admin` |
+| `AUTH_*` | OIDC/HMAC config (same shape as other services; consumed by `plate-auth-common`) |
+
+### Caller env vars (services that emit events)
+
+| Caller | Variable | Purpose |
+|---|---|---|
+| `ai-chat-api`, Assure | `COST_API_URL` | Base URL for cost-api (defaults to `http://localhost:8090`) |
+| `ai-chat-api`, Assure | `COST_API_S2S_TOKEN` | Single bearer token; must match one entry in cost-api's allowlist |
+| `ai-chat-api` | `COMPLETION_S2S_TOKENS` | Allowlist for `POST /api/completion` (Phase 7 server-to-server completion endpoint) |
+| Assure | `AI_CHAT_API_URL` + `AI_CHAT_API_S2S_TOKEN` | Used when routing Assure's AI calls through the gateway (Phase 7) |
+| Assure | `USE_AI_CHAT_GATEWAY=true` | Feature flag to enable gateway routing (defaults off) |
+| Backfill CLI | `ASSURE_POSTGRES_DSN` | Source DSN when migrating legacy `TestRun.token_usage` data |
+
+### Per-endpoint auth matrix (plan §12.3)
+
+| Endpoint | Auth |
+|---|---|
+| `POST /api/v1/usage/events` | **S2S only.** Browser-origin requests explicitly denied — even with a valid token, an `Origin` header → 403 |
+| `GET /api/v1/cost/*` | Platform-admin user JWT for direct UI calls; S2S for proxied calls from source services (Assure, agents-factory) |
+| `GET /api/v1/admin/*` | Platform-admin user JWT only — S2S explicitly rejected so ops endpoints aren't reachable by automation tokens |
+
+### Operational CLIs (in `apis/cost-api/cmd/`)
+
+| CLI | When |
+|---|---|
+| `backfill-assure` | One-shot Phase 5 migration of `TestRun.token_usage` into the ledger (UUIDv5 event_id, idempotent) |
+| `recompute-pricing` | After an operator adds a missing rate-card row, fills cost on existing `pricing_status='missing_pricing'` events |
+| `reconciliation-report` | Monthly: sums plate_managed events vs provider invoice CSV, UPSERTs into `cost_reconciliation_reports` |
+
+### Where to look for further docs
+
+- `apis/cost-api/README.md` — full operational guide (env vars, CLI workflows, deprecation notes)
+- The canonical plan (above) for design rationale and Phase boundaries
+
 ## Key Documentation
 
 - `README.md` (this repo's root) — umbrella setup + clone-with-submodules instructions
@@ -448,6 +528,7 @@ kubectl get configmaps -A -l plate.io/onboarding=true
 - `plate-mfe/arch.md` — architecture overview
 - `apis/README.md` — backend services overview and submodule setup
 - `apis/ai-chat-api/README.md` — AI Chat API setup, env vars, debug logging
+- `apis/cost-api/README.md` — Cost API + cost-mfe setup, CLI workflows, Phase 1-7 reference
 - `mcp-servers/plate-*-mcp/README.md` — individual MCP server docs
 - `apis/*/README.md` — per-service API documentation
 
