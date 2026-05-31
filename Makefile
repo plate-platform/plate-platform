@@ -63,6 +63,7 @@ dev-mfes: _mklogdir
 	@cd $(MFE_DIR)/plateai-mfe   && npm run dev > $(LOG_DIR)/plateai.log       2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/chat-mfe      && npm run dev > $(LOG_DIR)/chat.log          2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(MFE_DIR)/agents-factory-mfe && npm run dev > $(LOG_DIR)/agents.log    2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(MFE_DIR)/cost-mfe      && npm run dev > $(LOG_DIR)/cost.log          2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/ai-chat-api   && npm run dev > $(LOG_DIR)/ai-chat-api.log   2>&1 </dev/null & echo $$! >> $(LOG_DIR)/.pids
 	@echo "  $(GREEN)✓$(RESET) Shell          → http://localhost:3000"
 	@echo "  $(GREEN)✓$(RESET) Origin MFE     → http://localhost:3001"
@@ -72,6 +73,7 @@ dev-mfes: _mklogdir
 	@echo "  $(GREEN)✓$(RESET) PlateAI MFE    → http://localhost:3005"
 	@echo "  $(GREEN)✓$(RESET) Chat MFE       → http://localhost:3006"
 	@echo "  $(GREEN)✓$(RESET) Agents Factory → http://localhost:3007"
+	@echo "  $(GREEN)✓$(RESET) Cost MFE       → http://localhost:3008"
 	@echo "  $(GREEN)✓$(RESET) AI Chat API    → http://localhost:3010"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -84,11 +86,13 @@ dev-apis: _mklogdir build-apis
 	@cd $(API_DIR)/flows           && ./flows           serve > $(LOG_DIR)/api-flows.log           2>&1 & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/workloads       && ./workloads       serve > $(LOG_DIR)/api-workloads.log       2>&1 & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/agents-factory  && ./agents-factory  serve > $(LOG_DIR)/api-agents-factory.log  2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/cost-api        && ./cost-api        serve > $(LOG_DIR)/api-cost.log            2>&1 & echo $$! >> $(LOG_DIR)/.pids
 	@echo "  $(GREEN)✓$(RESET) Origin API       → http://localhost:8081"
 	@echo "  $(GREEN)✓$(RESET) Assure API       → http://localhost:8085"
 	@echo "  $(GREEN)✓$(RESET) Flows API        → http://localhost:8086"
 	@echo "  $(GREEN)✓$(RESET) Workloads API    → http://localhost:8088"
 	@echo "  $(GREEN)✓$(RESET) Agents Factory   → http://localhost:8089"
+	@echo "  $(GREEN)✓$(RESET) Cost API         → http://localhost:8090"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MCP Servers  (stdio mode — started on-demand by clients; SSE mode optional)
@@ -185,6 +189,7 @@ build-apis:
 	@cd $(API_DIR)/flows          && go build -o flows          . && echo "  $(GREEN)✓$(RESET) flows"
 	@cd $(API_DIR)/workloads      && go build -o workloads      . && echo "  $(GREEN)✓$(RESET) workloads"
 	@cd $(API_DIR)/agents-factory && go build -o agents-factory . && echo "  $(GREEN)✓$(RESET) agents-factory"
+	@cd $(API_DIR)/cost-api       && go build -o cost-api       . && echo "  $(GREEN)✓$(RESET) cost-api"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Install dependencies
@@ -194,7 +199,7 @@ install: install-mfes install-python
 
 install-mfes:
 	@echo "$(CYAN)▶ Installing MFE dependencies$(RESET)"
-	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe agents-factory-mfe; do \
+	@for mfe in shell origin-mfe workloads-mfe assure-mfe flows-mfe plateai-mfe chat-mfe agents-factory-mfe cost-mfe; do \
 	  echo "  npm install → $$mfe"; \
 	  cd $(MFE_DIR)/$$mfe && npm install --silent; \
 	done
