@@ -260,6 +260,7 @@ window.__PLATE_CONFIG__ = {
   ASSURE_API_URL: 'http://localhost:8085/api/v1',
   WORKLOADS_API_URL: 'http://localhost:8088/api/v1',
   COST_API_URL: 'http://localhost:8090',
+  COST_MFE_URL: 'http://localhost:3008',
   ENABLE_DARK_MODE: true,
 }
 ```
