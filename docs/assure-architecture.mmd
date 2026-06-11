@@ -1,0 +1,66 @@
+%% Assure — Component Architecture
+flowchart TB
+    subgraph Client["Browser"]
+        MFE["Assure MFE (Vue 3, :3003)<br/>TestProjectDetailView · assureApi.js"]
+    end
+
+    subgraph ExtClients["External MCP Clients"]
+        MCP["plate-assure-mcp (Python)<br/>~20 tools · stdio/SSE"]
+    end
+
+    subgraph API["Assure API — Go (:8085)"]
+        SRV["Huma/Gin Server<br/>api/server.go · handlers"]
+        AUTH["plate-auth-common<br/>OIDC middleware"]
+        COST["Cost Reporter<br/>internal/costreporter"]
+
+        subgraph NativePath["Native Engine — live, AI-healed"]
+            RUN["Scenario Runner<br/>services/browserbase.go"]
+            RC["RobustClick (4-tier)<br/>services/robust_click.go"]
+            BRIDGE["Agent Bridge<br/>internal/agents/bridge.go"]
+            HEAL["HealerAgent — repair selector"]
+            GENA["GeneratorAgent — expand helpers (import)"]
+            PLAN["PlannerAgent — partial import"]
+            BRIDGE --> HEAL & GENA & PLAN
+            RUN --> RC
+            RUN -->|on selector failure| BRIDGE
+        end
+
+        subgraph WorkspacePath["Workspace — deterministic codegen, NO AI"]
+            GENSVC["Generator Service<br/>internal/generator/service.go"]
+            REND["Playwright Renderer<br/>playwright/renderer.go<br/>TestStep → .spec.ts (templating)"]
+            WRUN["Workspace Runner<br/>npx playwright test (subprocess)"]
+            GENSVC --> REND
+        end
+    end
+
+    subgraph Drivers["Pluggable Drivers"]
+        BD["BrowserDriver<br/>browserbase | local chromedp"]
+        AD["AIProvider<br/>OpenAI · Anthropic · Gemini"]
+        ST["Storage<br/>Postgres (OSS) / Supabase (legacy)"]
+    end
+
+    subgraph External["External Services"]
+        BB["Browserbase Cloud<br/>sessions · recording · replay"]
+        LLM["AI Providers<br/>OpenAI / Anthropic / Gemini"]
+        PG[("Postgres<br/>projects·suites·cases·runs·workspaces")]
+        COSTAPI["cost-api (:8090)<br/>usage events"]
+        CHAT["ai-chat-api (:3010)<br/>optional AI gateway (Phase 7)"]
+    end
+
+    MFE -->|REST + SSE| SRV
+    MCP -->|REST| SRV
+    SRV --> AUTH
+    SRV --> RUN
+    SRV --> GENSVC
+    SRV --> COST
+
+    RUN --> BD
+    BRIDGE --> AD
+    BD --> BB
+    AD --> LLM
+    AD -.->|if USE_AI_CHAT_GATEWAY| CHAT
+    REND --> ST
+    RUN --> ST
+    WRUN -.->|spawned from generated workspace| REND
+    ST --> PG
+    COST -->|async events| COSTAPI

@@ -1,0 +1,39 @@
+%% Assure — Autonomous Goal-Based Testing
+sequenceDiagram
+    actor User
+    participant MFE as Assure MFE
+    participant API as Assure API (:8085)
+    participant Browser as BrowserDriver<br/>(Browserbase / local)
+    participant AI as AIProvider<br/>(OpenAI/Anthropic/Gemini)
+    participant DB as Postgres
+    participant Cost as cost-api
+
+    User->>MFE: Enter goal (e.g. "log in and add item to cart")
+    MFE->>API: POST /execute-autonomous {goal, baseURL, timeout}
+    MFE-->>API: GET /test-runs/{id}/events (SSE)
+    API->>Browser: StartSession(opts)
+    Browser-->>API: BrowserSession
+
+    loop until goal met or max steps / timeout
+        API->>Browser: Screenshot + inject Comet tree (clickable elements)
+        Browser-->>API: screenshot + DOM tree JSON
+        API->>AI: DecideNextAction(goal, screenshot, history, tree)
+        AI-->>AI: ReportUsage (tokens)
+        AI-->>API: next TestStep(s) + done?
+
+        loop each proposed step
+            API->>Browser: Execute(step)
+            Browser-->>API: before/after screenshot
+            API->>AI: VerifyStepCompletion(before, after, action)
+            AI-->>API: succeeded?
+            API-->>MFE: SSE step_complete
+        end
+
+        API->>AI: VerifyGoalCompletion(goal, history, screenshot)
+        AI-->>API: goal done? ✅ / continue
+    end
+
+    API->>DB: INSERT test_run (all steps, status, token_usage)
+    API->>Cost: ReportUsage(provider, model, tokens) (async)
+    API-->>MFE: SSE run_complete
+    MFE-->>User: Show discovered steps · screenshots · result

@@ -1,0 +1,36 @@
+%% Assure — Test Scenario Execution (with self-healing)
+sequenceDiagram
+    actor User
+    participant MFE as Assure MFE
+    participant API as Assure API (:8085)
+    participant Runner as Scenario Runner
+    participant Browser as BrowserDriver<br/>(Browserbase / local)
+    participant AI as AIProvider<br/>(OpenAI/Anthropic/Gemini)
+    participant DB as Postgres
+    participant Cost as cost-api
+
+    User->>MFE: Run scenario
+    MFE->>API: POST /test-scenarios/{id}/execute
+    MFE-->>API: GET /test-runs/{id}/events (SSE)
+    API->>Runner: ExecuteTestScenario(scenario)
+    Runner->>Browser: StartSession(opts)
+    Browser-->>Runner: BrowserSession
+
+    loop each TestStep
+        Runner->>Browser: Execute(step)
+        alt step passes
+            Browser-->>Runner: ✅ StepResult{passed}
+        else selector broken + self-healing
+            Browser-->>Runner: ❌ failed
+            Runner->>AI: SuggestSelector(html, screenshot)
+            AI-->>Runner: healed selector + confidence
+            Runner->>Browser: retry with healed selector
+            Browser-->>Runner: 🩹 StepResult{healed}
+        end
+        API-->>MFE: SSE step_complete
+    end
+
+    Runner->>DB: INSERT test_run (steps, results, token_usage)
+    API->>Cost: ReportUsage(provider, model, tokens) (async)
+    API-->>MFE: SSE run_complete
+    MFE-->>User: Show timeline · screenshots · result
