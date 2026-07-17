@@ -82,7 +82,7 @@ dev-mfes: _mklogdir
 dev-apis: _mklogdir build-apis
 	@echo "$(CYAN)▶ Go APIs$(RESET)"
 	@cd $(API_DIR)/origin          && ./origin          serve > $(LOG_DIR)/api-origin.log          2>&1 & echo $$! >> $(LOG_DIR)/.pids
-	@cd $(API_DIR)/assure          && ./assure          serve > $(LOG_DIR)/api-assure.log          2>&1 & echo $$! >> $(LOG_DIR)/.pids
+	@cd $(API_DIR)/assure          && PLATE_ENV=$${PLATE_ENV:-dev} ./assure serve > $(LOG_DIR)/api-assure.log 2>&1 & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/flows           && ./flows           serve > $(LOG_DIR)/api-flows.log           2>&1 & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/workloads       && ./workloads       serve > $(LOG_DIR)/api-workloads.log       2>&1 & echo $$! >> $(LOG_DIR)/.pids
 	@cd $(API_DIR)/agents-factory  && ./agents-factory  serve > $(LOG_DIR)/api-agents-factory.log  2>&1 & echo $$! >> $(LOG_DIR)/.pids
