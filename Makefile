@@ -31,7 +31,7 @@ YELLOW:= \033[33m
 RED   := \033[31m
 DIM   := \033[2m
 
-.PHONY: all dev stop logs status \
+.PHONY: all dev dev-force _check-ports stop logs status \
         dev-mfes dev-apis dev-mcp \
         build-apis install port-forward \
         install-mfes install-apis install-python \
@@ -46,8 +46,30 @@ all: help
 # ─────────────────────────────────────────────────────────────────────────────
 # dev — start the full stack
 # ─────────────────────────────────────────────────────────────────────────────
-dev: _mklogdir
+dev: _mklogdir _check-ports
 	@echo "$(BOLD)$(GREEN)▶ Starting Plate Platform (full stack)$(RESET)"
+	@$(MAKE) -j dev-apis dev-mcp dev-mfes
+
+# Fail loudly when a port is already taken. Each service is launched detached
+# with its output going to a log file, so an "address already in use" death is
+# invisible — the port still answers (from the stale process) and every health
+# check passes. That is how an 8-day-old cost-mfe kept serving a stale module
+# graph through repeated restarts. Better to refuse to start than to lie.
+_check-ports:
+	@busy=""; \
+	for port in 3000 3001 3002 3003 3004 3005 3006 3007 3008 3010 8081 8085 8086 8088 8089 8090 8092 8093 8094; do \
+	  if lsof -nP -tiTCP:$$port -sTCP:LISTEN > /dev/null 2>&1; then busy="$$busy $$port"; fi; \
+	done; \
+	if [ -n "$$busy" ]; then \
+	  echo "$(RED)■ Ports already in use:$$busy$(RESET)"; \
+	  echo "  Those services would fail to start and the stale ones would keep serving."; \
+	  echo "  Run $(BOLD)make stop$(RESET) first (or $(BOLD)make dev-force$(RESET) to start anyway)."; \
+	  exit 1; \
+	fi
+
+# Escape hatch: start without the port pre-flight.
+dev-force: _mklogdir
+	@echo "$(BOLD)$(YELLOW)▶ Starting Plate Platform (skipping port check)$(RESET)"
 	@$(MAKE) -j dev-apis dev-mcp dev-mfes
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -129,9 +151,12 @@ stop:
 	  done < $(LOG_DIR)/.pids; \
 	  rm -f $(LOG_DIR)/.pids; \
 	fi
-	@# Also kill by port in case pids drifted
-	@for port in 3000 3001 3002 3003 3004 3005 3006 3007 3010 8081 8085 8086 8088 8089 8092 8093 8094; do \
-	  lsof -ti tcp:$$port 2>/dev/null | xargs kill 2>/dev/null || true; \
+	@# Also kill by port in case pids drifted. -sTCP:LISTEN matters: a bare
+	@# `lsof -ti tcp:PORT` also matches CLIENTS connected to that port (the MCP
+	@# servers hold connections to assure-api on 8085), so it would kill the
+	@# wrong process and leave the real listener running.
+	@for port in 3000 3001 3002 3003 3004 3005 3006 3007 3008 3010 8081 8085 8086 8088 8089 8090 8092 8093 8094; do \
+	  lsof -nP -tiTCP:$$port -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; \
 	done
 	@echo "  $(GREEN)✓$(RESET) All services stopped"
 
@@ -161,18 +186,20 @@ status:
 	  "PlateAI MFE:3005" \
 	  "Chat MFE:3006" \
 	  "Agents Factory MFE:3007" \
+	  "Cost MFE:3008" \
 	  "AI Chat API:3010" \
 	  "Origin API:8081" \
 	  "Assure API:8085" \
 	  "Flows API:8086" \
 	  "Workloads API:8088" \
 	  "Agents Factory API:8089" \
+	  "Cost API:8090" \
 	  "MCP Workloads:8092" \
 	  "MCP Origin:8093" \
 	  "MCP Assure:8094"; do \
 	  name=$$(echo $$entry | cut -d: -f1); \
 	  port=$$(echo $$entry | cut -d: -f2); \
-	  if lsof -ti tcp:$$port > /dev/null 2>&1; then \
+	  if lsof -nP -tiTCP:$$port -sTCP:LISTEN > /dev/null 2>&1; then \
 	    printf "  $(GREEN)●$(RESET) %-20s $(GREEN)listening :$$port$(RESET)\n" "$$name"; \
 	  else \
 	    printf "  $(RED)○$(RESET) %-20s $(RED)offline$(RESET)\n" "$$name"; \
