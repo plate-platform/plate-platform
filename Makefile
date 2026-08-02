@@ -31,7 +31,7 @@ YELLOW:= \033[33m
 RED   := \033[31m
 DIM   := \033[2m
 
-.PHONY: all dev stop logs status \
+.PHONY: all dev restart stop logs status \
         dev-mfes dev-apis dev-mcp \
         build-apis install port-forward \
         install-mfes install-apis install-python \
@@ -49,6 +49,14 @@ all: help
 dev: _mklogdir
 	@echo "$(BOLD)$(GREEN)▶ Starting Plate Platform (full stack)$(RESET)"
 	@$(MAKE) -j dev-apis dev-mcp dev-mfes
+
+# ─────────────────────────────────────────────────────────────────────────────
+# restart — stop and start the full stack
+# ─────────────────────────────────────────────────────────────────────────────
+restart: stop
+	@echo "$(BOLD)$(GREEN)▶ Restarting Plate Platform (full stack)$(RESET)"
+	@sleep 1
+	@$(MAKE) dev
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MFEs  (ports 3000-3006 + AI Chat API 3010)
@@ -313,6 +321,7 @@ help:
 	@echo ""
 	@echo "$(BOLD)FULL STACK$(RESET)"
 	@echo "  make dev              Start everything (MFEs + APIs + MCP)"
+	@echo "  make restart          Stop and restart everything"
 	@echo "  make stop             Kill all running services"
 	@echo "  make status           Show which ports are listening"
 	@echo "  make logs             Tail all log files"
