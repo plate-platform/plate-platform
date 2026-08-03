@@ -22,6 +22,13 @@ API_DIR  := $(ROOT)/apis
 MCP_DIR  := $(ROOT)/mcp-servers
 LOG_DIR  := $(ROOT)/logs
 
+# ─── Secrets ─────────────────────────────────────────────────────────────────
+# API keys live in a gitignored .env at the repo root — never in config.yaml.
+# Copy .env.example to .env and fill it in; every recipe below inherits these.
+# Lines are `KEY=value` (no `export`, no surrounding quotes needed).
+-include $(ROOT)/.env
+export
+
 # ─── Colours ─────────────────────────────────────────────────────────────────
 BOLD  := \033[1m
 RESET := \033[0m
@@ -31,7 +38,7 @@ YELLOW:= \033[33m
 RED   := \033[31m
 DIM   := \033[2m
 
-.PHONY: all dev dev-force restart _check-ports stop logs status \
+.PHONY: all dev dev-force restart _check-ports check-keys stop logs status \
         dev-mfes dev-apis dev-mcp \
         build-apis install port-forward \
         install-mfes install-apis install-python \
@@ -79,6 +86,25 @@ restart: stop
 	@echo "$(BOLD)$(GREEN)▶ Restarting Plate Platform (full stack)$(RESET)"
 	@sleep 1
 	@$(MAKE) dev
+
+# ─────────────────────────────────────────────────────────────────────────────
+# check-keys — report which secrets .env supplies, WITHOUT printing values
+# ─────────────────────────────────────────────────────────────────────────────
+check-keys:
+	@echo "$(BOLD)Secrets from .env$(RESET)"
+	@if [ ! -f $(ROOT)/.env ]; then \
+	  echo "  $(RED)✗$(RESET) no .env — run: cp .env.example .env && $$EDITOR .env"; \
+	  exit 1; \
+	fi
+	@for k in ANTHROPIC_API_KEY OPENAI_API_KEY GEMINI_API_KEY BROWSERBASE_API_KEY \
+	          SUPABASE_KEY SUPABASE_SERVICE_KEY; do \
+	  v=$$(eval echo \$$$$k); \
+	  if [ -n "$$v" ]; then \
+	    echo "  $(GREEN)●$(RESET) $$k $(DIM)set (%.d chars)$(RESET)" | sed "s/%.d/$${#v}/"; \
+	  else \
+	    echo "  $(YELLOW)○$(RESET) $$k $(DIM)empty$(RESET)"; \
+	  fi; \
+	done
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MFEs  (ports 3000-3006 + AI Chat API 3010)
