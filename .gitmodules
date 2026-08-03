@@ -13,3 +13,12 @@
 [submodule "mcp-servers/plate-workloads-mcp"]
 	path = mcp-servers/plate-workloads-mcp
 	url = git@github.com:plate-platform/plate-workloads-mcp.git
+[submodule "kovern"]
+	path = kovern
+	url = git@github.com:plate-platform/kovern.git
+[submodule "kovern-docs"]
+	path = kovern-docs
+	url = git@github.com:plate-platform/kovern-docs.git
+[submodule "kovern-demo"]
+	path = kovern-demo
+	url = git@github.com:plate-platform/kovern-demo.git
