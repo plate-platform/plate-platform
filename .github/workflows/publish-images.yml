@@ -21,9 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: plate-origin-api,     context: apis,                                file: apis/origin/Dockerfile }
-          - { name: plate-workloads-api,  context: apis,                                file: apis/workloads/Dockerfile }
-          - { name: plate-flows-api,      context: apis,                                file: apis/flows/Dockerfile }
+          # Not published for now (not in use yet); uncomment to re-enable.
+          # - { name: plate-origin-api,     context: apis,                                file: apis/origin/Dockerfile }
+          # - { name: plate-workloads-api,  context: apis,                                file: apis/workloads/Dockerfile }
+          # - { name: plate-flows-api,      context: apis,                                file: apis/flows/Dockerfile }
           - { name: plate-assure-api,     context: apis,                                file: apis/assure/Dockerfile }
           - { name: plate-cost-api,       context: apis,                                file: apis/cost-api/Dockerfile }
           - { name: plate-ai-chat-api,    context: apis/ai-chat-api,                    file: apis/ai-chat-api/Dockerfile }
