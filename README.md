@@ -8,6 +8,8 @@ Cloud-native platform engineering solution:
 
 This is the **umbrella repo** — each component lives in its own repo and is included here as a git submodule.
 
+> **Just want to run it?** Use [plate-deploy](https://github.com/plate-platform/plate-deploy) — Docker Compose and Helm recipes that pull the pre-built images from `ghcr.io/plate-platform`. This repo is for developing Plate and builds those images ([Publish images](.github/workflows/publish-images.yml)).
+
 ---
 
 ## Repository layout

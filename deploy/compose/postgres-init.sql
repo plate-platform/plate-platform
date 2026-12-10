@@ -1,2 +1,0 @@
-CREATE DATABASE assure OWNER plate;
-CREATE DATABASE cost OWNER plate;
