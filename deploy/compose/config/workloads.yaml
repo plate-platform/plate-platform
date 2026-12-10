@@ -1,0 +1,35 @@
+port: "8088"
+
+auth:
+  enabled: false
+  skip_paths:
+    - /api/v1/features
+    - /health
+
+registries:
+  supported_types: ["docker-hub"]
+  docker_hub:
+    enabled: true
+    base_url: "https://hub.docker.com/v2"
+    requests_per_minute: 60
+
+# Empty config_path falls back to ~/.kube/config (mount it in docker-compose.yml).
+kubernetes:
+  config_path: ""
+  namespace: "plate-system"
+  system_namespace: "plate-system"
+  in_cluster: false
+
+github:
+  app_id: 0
+  installation_id: 0
+  private_key_path: ""
+  token: ""
+
+gitea:
+  url: ""
+  token: ""
+  org_name: "plate"
+
+chartrepo:
+  enabled: false

@@ -7,6 +7,9 @@
 logs/
 *.log
 
+# Compose secrets
+/.env
+
 # OS / editor
 .DS_Store
 .vscode/

@@ -1,0 +1,69 @@
+name: Publish images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: plate-platform
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plate-origin-api,     context: apis,                                file: apis/origin/Dockerfile }
+          - { name: plate-workloads-api,  context: apis,                                file: apis/workloads/Dockerfile }
+          - { name: plate-flows-api,      context: apis,                                file: apis/flows/Dockerfile }
+          - { name: plate-assure-api,     context: apis,                                file: apis/assure/Dockerfile }
+          - { name: plate-cost-api,       context: apis,                                file: apis/cost-api/Dockerfile }
+          - { name: plate-ai-chat-api,    context: apis/ai-chat-api,                    file: apis/ai-chat-api/Dockerfile }
+          - { name: plate-mcp-workloads,  context: mcp-servers/plate-workloads-mcp,     file: mcp-servers/Dockerfile.plate-workloads-mcp }
+          - { name: plate-mcp-origin,     context: mcp-servers/plate-origin-mcp,        file: mcp-servers/Dockerfile.plate-origin-mcp }
+          - { name: plate-mcp-assure,     context: mcp-servers/plate-assure-mcp,        file: mcp-servers/Dockerfile.plate-assure-mcp }
+          - { name: plate-web,            context: plate-mfe,                           file: plate-mfe/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # Needed only while submodule repos are private; falls back to the default token once public.
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

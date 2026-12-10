@@ -1,0 +1,224 @@
+# Plate Platform - full local stack.
+#
+#   cp .env.example .env     # fill in at least one LLM key for chat / Assure AI
+#   docker compose up -d     # pulls ghcr.io/plate-platform/* images
+#   open http://localhost:3000
+#
+# Build from source instead:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# Auth is disabled by default (OSS mode). Browsers call the APIs directly on
+# the published host ports, so URLs in deploy/compose/shell-config.js must be
+# reachable from the browser, not from inside the compose network.
+
+x-go-api: &go-api
+  restart: unless-stopped
+  networks: [plate]
+
+x-healthcheck: &hc
+  interval: 10s
+  timeout: 3s
+  retries: 10
+  start_period: 10s
+
+services:
+  # ── Data ────────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-plate}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/compose/postgres-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plate"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [plate]
+
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    restart: unless-stopped
+    environment:
+      CONCURRENT: "5"
+      TIMEOUT: "300000"
+    shm_size: 1gb
+    networks: [plate]
+
+  # ── Go APIs (build context is apis/ so the plate-auth replace resolves) ─────
+  origin-api:
+    <<: *go-api
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-origin-api:${PLATE_VERSION:-latest}
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-plate-bot}
+      GITHUB_EMAIL: ${GITHUB_EMAIL:-plate-bot@example.com}
+    volumes:
+      - ./deploy/compose/config/origin.yaml:/app/config.yaml:ro
+    ports: ["8081:8081"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/health >/dev/null || exit 1"]
+
+  workloads-api:
+    <<: *go-api
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-workloads-api:${PLATE_VERSION:-latest}
+    environment:
+      FLOWS_API_URL: http://flows-api:8086/api/v1
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITEA_URL: ${GITEA_URL:-}
+      GITEA_TOKEN: ${GITEA_TOKEN:-}
+    volumes:
+      - ./deploy/compose/config/workloads.yaml:/app/config.yaml:ro
+      # Optional: uncomment to let workloads talk to a cluster.
+      # - ${KUBECONFIG:-~/.kube/config}:/root/.kube/config:ro
+    command: ["./workloads", "serve", "-p", "8088"]
+    ports: ["8088:8088"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8088/health >/dev/null || exit 1"]
+
+  flows-api:
+    <<: *go-api
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-flows-api:${PLATE_VERSION:-latest}
+    environment:
+      AUTH_ENABLED: ${AUTH_ENABLED:-false}
+      DATABASE_PATH: /data/flows.db
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - ./deploy/compose/config/flows.yaml:/app/config.yaml:ro
+      - flows-data:/data
+    ports: ["8086:8086"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8086/health >/dev/null || exit 1"]
+
+  assure-api:
+    <<: *go-api
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-assure-api:${PLATE_VERSION:-latest}
+    depends_on:
+      postgres: { condition: service_healthy }
+      browserless: { condition: service_started }
+    environment:
+      PLATE_ENV: ${PLATE_ENV:-dev}
+      AUTH_ENABLED: ${AUTH_ENABLED:-false}
+      POSTGRES_DSN: postgres://plate:${POSTGRES_PASSWORD:-plate}@postgres:5432/assure?sslmode=disable
+      REMOTE_CDP_URL: ws://browserless:3000
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      COST_API_URL: http://cost-api:8090
+      COST_API_S2S_TOKEN: ${COST_API_S2S_TOKEN:-dev-shared-token}
+    volumes:
+      - ./deploy/compose/config/assure.yaml:/app/config.yaml:ro
+      - assure-data:/data
+    ports: ["8085:8085"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/health >/dev/null || exit 1"]
+
+  cost-api:
+    <<: *go-api
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-cost-api:${PLATE_VERSION:-latest}
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      AUTH_ENABLED: "false"
+      POSTGRES_DSN: postgres://plate:${POSTGRES_PASSWORD:-plate}@postgres:5432/cost?sslmode=disable
+      COST_API_S2S_TOKENS: ${COST_API_S2S_TOKEN:-dev-shared-token}
+    volumes:
+      - ./deploy/compose/config/cost-api.yaml:/app/config.yaml:ro
+    ports: ["8090:8090"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8090/health >/dev/null || exit 1"]
+
+  # ── MCP servers (SSE transport; consumed by ai-chat-api) ────────────────────
+  mcp-workloads:
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-mcp-workloads:${PLATE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      MCP_TRANSPORT: sse
+      MCP_PORT: "8092"
+      PLATE_WORKLOADS_API_URL: http://workloads-api:8088
+      AUTH_ENABLED: "false"
+    depends_on:
+      workloads-api: { condition: service_healthy }
+    ports: ["8092:8092"]
+    networks: [plate]
+
+  mcp-origin:
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-mcp-origin:${PLATE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      MCP_TRANSPORT: sse
+      MCP_PORT: "8093"
+      PLATE_ORIGIN_API_URL: http://origin-api:8081
+      AUTH_ENABLED: "false"
+    depends_on:
+      origin-api: { condition: service_healthy }
+    ports: ["8093:8093"]
+    networks: [plate]
+
+  mcp-assure:
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-mcp-assure:${PLATE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      MCP_TRANSPORT: sse
+      MCP_PORT: "8094"
+      PLATE_ASSURE_API_URL: http://assure-api:8085
+      AUTH_ENABLED: "false"
+    depends_on:
+      assure-api: { condition: service_healthy }
+    ports: ["8094:8094"]
+    networks: [plate]
+
+  # ── AI chat gateway ─────────────────────────────────────────────────────────
+  ai-chat-api:
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-ai-chat-api:${PLATE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      PORT: "3010"
+      PLATE_ENV: ${PLATE_ENV:-dev}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5}
+      WORKLOADS_API_URL: http://workloads-api:8088/api/v1
+      ORIGIN_API_URL: http://origin-api:8081/api/v1
+      ASSURE_API_URL: http://assure-api:8085/api/v1
+      MCP_WORKLOADS_URL: http://mcp-workloads:8092/sse
+      MCP_ORIGIN_URL: http://mcp-origin:8093/sse
+      MCP_ASSURE_URL: http://mcp-assure:8094/sse
+      COST_API_URL: http://cost-api:8090
+      COST_API_S2S_TOKEN: ${COST_API_S2S_TOKEN:-dev-shared-token}
+      CORS_ORIGINS: http://localhost:3000
+    depends_on:
+      - mcp-workloads
+      - mcp-origin
+      - mcp-assure
+      - cost-api
+    ports: ["3010:3010"]
+    networks: [plate]
+
+  # ── Web: shell + all MFEs behind one nginx ─────────────────────────────────
+  web:
+    image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-web:${PLATE_VERSION:-latest}
+    restart: unless-stopped
+    volumes:
+      - ./deploy/compose/shell-config.js:/usr/share/nginx/html/config.js:ro
+    ports: ["3000:80"]
+    networks: [plate]
+
+networks:
+  plate:
+
+volumes:
+  postgres-data:
+  flows-data:
+  assure-data:
