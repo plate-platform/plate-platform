@@ -7,9 +7,9 @@
 # Build from source instead:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
-# Auth is disabled by default (OSS mode). Browsers call the APIs directly on
-# the published host ports, so URLs in deploy/compose/shell-config.js must be
-# reachable from the browser, not from inside the compose network.
+# Auth is disabled (OSS mode). The web container serves the shell on :3000 and the
+# Assure / assistant iframes on :3003 / :3006, and proxies APIs under /_api/<service>/.
+# Backend ports bind to 127.0.0.1 only. On a remote host set PLATE_PUBLIC_HOST in .env.
 
 x-go-api: &go-api
   restart: unless-stopped
@@ -46,6 +46,8 @@ services:
     environment:
       CONCURRENT: "5"
       TIMEOUT: "300000"
+      # Advertised CDP address; default ws://0.0.0.0:3000 is unreachable from other containers.
+      EXTERNAL: http://browserless:3000
     shm_size: 1gb
     networks: [plate]
 
@@ -59,7 +61,7 @@ services:
       GITHUB_EMAIL: ${GITHUB_EMAIL:-plate-bot@example.com}
     volumes:
       - ./deploy/compose/config/origin.yaml:/app/config.yaml:ro
-    ports: ["8081:8081"]
+    ports: ["127.0.0.1:8081:8081"]
     healthcheck:
       <<: *hc
       test: ["CMD-SHELL", "wget -qO- http://localhost:8081/health >/dev/null || exit 1"]
@@ -76,8 +78,8 @@ services:
       - ./deploy/compose/config/workloads.yaml:/app/config.yaml:ro
       # Optional: uncomment to let workloads talk to a cluster.
       # - ${KUBECONFIG:-~/.kube/config}:/root/.kube/config:ro
-    command: ["./workloads", "serve", "-p", "8088"]
-    ports: ["8088:8088"]
+    command: ["./workloads", "serve", "--port", "8088"]
+    ports: ["127.0.0.1:8088:8088"]
     healthcheck:
       <<: *hc
       test: ["CMD-SHELL", "wget -qO- http://localhost:8088/health >/dev/null || exit 1"]
@@ -92,7 +94,7 @@ services:
     volumes:
       - ./deploy/compose/config/flows.yaml:/app/config.yaml:ro
       - flows-data:/data
-    ports: ["8086:8086"]
+    ports: ["127.0.0.1:8086:8086"]
     healthcheck:
       <<: *hc
       test: ["CMD-SHELL", "wget -qO- http://localhost:8086/health >/dev/null || exit 1"]
@@ -108,6 +110,8 @@ services:
       AUTH_ENABLED: ${AUTH_ENABLED:-false}
       POSTGRES_DSN: postgres://plate:${POSTGRES_PASSWORD:-plate}@postgres:5432/assure?sslmode=disable
       REMOTE_CDP_URL: ws://browserless:3000
+      # A non-empty key is what constructs the browser executor; REMOTE_CDP_URL makes it use browserless, not Browserbase cloud.
+      BROWSERBASE_API_KEY: ${BROWSERBASE_API_KEY:-browserless-local}
       AI_PROVIDER: ${AI_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -117,7 +121,7 @@ services:
     volumes:
       - ./deploy/compose/config/assure.yaml:/app/config.yaml:ro
       - assure-data:/data
-    ports: ["8085:8085"]
+    ports: ["127.0.0.1:8085:8085"]
     healthcheck:
       <<: *hc
       test: ["CMD-SHELL", "wget -qO- http://localhost:8085/health >/dev/null || exit 1"]
@@ -131,9 +135,10 @@ services:
       AUTH_ENABLED: "false"
       POSTGRES_DSN: postgres://plate:${POSTGRES_PASSWORD:-plate}@postgres:5432/cost?sslmode=disable
       COST_API_S2S_TOKENS: ${COST_API_S2S_TOKEN:-dev-shared-token}
+      COST_API_CORS_ORIGINS: ${PLATE_PUBLIC_HOST:-http://localhost}:${PLATE_HTTP_PORT:-3000}
     volumes:
       - ./deploy/compose/config/cost-api.yaml:/app/config.yaml:ro
-    ports: ["8090:8090"]
+    ports: ["127.0.0.1:8090:8090"]
     healthcheck:
       <<: *hc
       test: ["CMD-SHELL", "wget -qO- http://localhost:8090/health >/dev/null || exit 1"]
@@ -149,7 +154,7 @@ services:
       AUTH_ENABLED: "false"
     depends_on:
       workloads-api: { condition: service_healthy }
-    ports: ["8092:8092"]
+    ports: ["127.0.0.1:8092:8092"]
     networks: [plate]
 
   mcp-origin:
@@ -162,7 +167,7 @@ services:
       AUTH_ENABLED: "false"
     depends_on:
       origin-api: { condition: service_healthy }
-    ports: ["8093:8093"]
+    ports: ["127.0.0.1:8093:8093"]
     networks: [plate]
 
   mcp-assure:
@@ -175,7 +180,7 @@ services:
       AUTH_ENABLED: "false"
     depends_on:
       assure-api: { condition: service_healthy }
-    ports: ["8094:8094"]
+    ports: ["127.0.0.1:8094:8094"]
     networks: [plate]
 
   # ── AI chat gateway ─────────────────────────────────────────────────────────
@@ -197,22 +202,39 @@ services:
       MCP_ASSURE_URL: http://mcp-assure:8094/sse
       COST_API_URL: http://cost-api:8090
       COST_API_S2S_TOKEN: ${COST_API_S2S_TOKEN:-dev-shared-token}
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${PLATE_PUBLIC_HOST:-http://localhost}:${PLATE_HTTP_PORT:-3000}
     depends_on:
       - mcp-workloads
       - mcp-origin
       - mcp-assure
       - cost-api
-    ports: ["3010:3010"]
+    ports: ["127.0.0.1:3010:3010"]
     networks: [plate]
 
   # ── Web: shell + all MFEs behind one nginx ─────────────────────────────────
   web:
     image: ${PLATE_REGISTRY:-ghcr.io/plate-platform}/plate-web:${PLATE_VERSION:-latest}
     restart: unless-stopped
+    environment:
+      PLATE_PUBLIC_HOST: ${PLATE_PUBLIC_HOST:-http://localhost}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - envsubst '$${PLATE_PUBLIC_HOST}' < /etc/plate/config.js.template > /usr/share/nginx/html/config.js && exec /docker-entrypoint.sh nginx -g 'daemon off;'
     volumes:
-      - ./deploy/compose/shell-config.js:/usr/share/nginx/html/config.js:ro
-    ports: ["3000:80"]
+      - ./deploy/compose/shell-config.js.template:/etc/plate/config.js.template:ro
+      - ./deploy/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/compose/common.inc:/etc/nginx/conf.d/common.inc:ro
+      - ./deploy/compose/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
+    # 3003 = Assure iframe, 3006 = assistant iframe; both must be reachable from the browser.
+    ports: ["${PLATE_HTTP_PORT:-3000}:80", "3003:3003", "3006:3006"]
+    depends_on:
+      - origin-api
+      - workloads-api
+      - flows-api
+      - assure-api
+      - cost-api
+      - ai-chat-api
     networks: [plate]
 
 networks:
